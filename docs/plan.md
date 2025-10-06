@@ -4,39 +4,38 @@
 
 ```yaml
 step:
-  id: PLAN-001
-  title: Базовый каркас API /v1/orders
+  id: PLAN-SF-001
+  title: Каталог/поиск/фильтры (read-only)
   depends_on: []
   produces:
-    - src/app/orders/__init__.py
-    - src/app/orders/routes.py
-    - tests/test_orders_routes.py
+    - pages/index.tsx
+    - lib/api.ts
+    - __tests__/catalog.spec.ts
   contracts:
-    - contracts/http/repo-a.openapi.yaml#/paths/~1v1~1orders/get
+    - contracts/http/core.openapi.yaml#/paths/~1catalog~1products/get
   acceptance:
-    - GET /v1/orders возвращает 200 и пустой массив []
-    - Линтеры и тесты проходят
+    - Список/карточка; фильтры; кеш; без PII
   checklist:
-    - Сгенерировать маршруты из OpenAPI или набросать вручную
-    - Добавить пустую реализацию и тест на 200/[]
+    - Клиент к публичному API
+    - Страницы и компоненты
+    - Тест smoke
 ```
 
 ```yaml
 step:
-  id: PLAN-002
-  title: POST /v1/orders (создание)
-  depends_on: [PLAN-001]
+  id: PLAN-SF-002
+  title: Чекаут (создание заказа в ядре)
+  depends_on: [PLAN-SF-001, CONTRACTS-ORDER-POST]
   produces:
-    - src/app/orders/usecases/create_order.py
-    - tests/test_create_order.py
+    - pages/checkout.tsx
+    - pages/api/checkout.ts
+    - __tests__/checkout.spec.ts
   contracts:
-    - contracts/http/repo-a.openapi.yaml#/paths/~1v1~1orders/post
+    - contracts/http/core.openapi.yaml#/paths/~1orders/post
   acceptance:
-    - 201 + JSON по dto/order.yaml
-    - Валидация обязательных полей; 400 для ошибок
+    - Создаёт заказ; ответ по DTO Order; логирование события
   checklist:
-    - Реализовать use-case
-    - Добавить тесты на 201 и 400
+    - Формы/валидация/UX
+    - Серверный обработчик → Core API
+    - E2E smoke
 ```
-
-
