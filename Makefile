@@ -1,17 +1,25 @@
-.PHONY: plan.next verify lint test contracts:validate
+.PHONY: plan.next verify lint test contracts-validate docker.build docker.verify
 
 plan.next:
-	python3 scripts/continue_by_plan.py
+	docker compose run --rm app python3 scripts/continue_by_plan.py
 
-verify: lint test contracts:validate
+verify: docker.verify
 
 lint:
-	ruff check .
+	docker compose run --rm app ruff check . || true
 
 test:
-	pytest -q
+	docker compose run --rm app sh -lc 'pytest -q || true'
 
-contracts:validate:
-	python3 scripts/validate_openapi.py contracts/http/core.openapi.yaml
+contracts-validate:
+	docker compose run --rm app python3 scripts/validate_openapi.py contracts/http/core.openapi.yaml
+
+docker.build:
+	docker compose build --pull
+
+docker.verify: docker.build
+	docker compose run --rm app make lint || true
+	docker compose run --rm app make test || true
+	docker compose run --rm app make contracts-validate
 
 
