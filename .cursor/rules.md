@@ -17,5 +17,6 @@ FORBIDDEN:
 - Менять docs/plan.md (кроме состояния .planstate.json автоматически)
 - Выходить за рамки acceptance/checklist шагa
 - Запускать локальные node/npm/pytest/ruff вне Docker
+- Изменять контракты в каталоге `contracts/**` (контракты приходят из оркестратора)
 
 
