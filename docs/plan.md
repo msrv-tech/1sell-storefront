@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-003
-  title: Генерация типов из OpenAPI и API‑клиент
-  task_ref: TASK-3001
+  id: PLAN-SF-007
+  title: Чекаут: корзина и оформление заказа
+  task_ref: TASK-3011
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-004
-  title: Поиск/пагинация каталога (UI)
-  task_ref: TASK-3002
+  id: PLAN-SF-008
+  title: Личный кабинет: логин/заказы/профиль (MVP)
+  task_ref: TASK-3012
   depends_on: []
   produces: []
   acceptance: []
@@ -24,24 +24,39 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-005
-  title: Витрина офферов продукта
-  task_ref: TASK-3003
+  id: PLAN-SF-009
+  title: Ошибки/состояния загрузки (toasts, skeletons)
+  task_ref: TASK-3013
   depends_on: []
-  produces:
-    - pages/product/[id].tsx
-    - pages/api/catalog/offers.ts
-    - __tests__/offers.spec.ts
-  acceptance:
-    - Переход из каталога в карточку товара
-    - Отображение офферов по product_id
+  produces: []
+  acceptance: []
 ```
 
 ```yaml
 step:
-  id: PLAN-SF-006
-  title: Обновление клиента под /products delta
-  task_ref: TASK-3004
+  id: PLAN-SF-010
+  title: SEO + SSR кэш базовой витрины
+  task_ref: TASK-3014
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-011
+  title: i18n scaffold (ru/en)
+  task_ref: TASK-3015
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-012
+  title: E2E smoke для ключевых сценариев (catalog/checkout)
+  task_ref: TASK-3016
   depends_on: []
   produces: []
   acceptance: []
