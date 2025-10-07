@@ -28,8 +28,13 @@ step:
   title: Витрина офферов продукта
   task_ref: TASK-3003
   depends_on: []
-  produces: []
-  acceptance: []
+  produces:
+    - pages/product/[id].tsx
+    - pages/api/catalog/offers.ts
+    - __tests__/offers.spec.ts
+  acceptance:
+    - Переход из каталога в карточку товара
+    - Отображение офферов по product_id
 ```
 
 ```yaml

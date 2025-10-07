@@ -107,4 +107,22 @@ export async function createOrder(payload: { items: Array<Record<string, unknown
   return parsed.data;
 }
 
+export type OrdersDelta = { orders: Order[]; nextUpdatedSince?: string | null };
+
+export async function listOrdersDelta(params: { updated_since?: string; status?: string; channel?: string; limit?: number; cursor?: string } = {}): Promise<OrdersDelta> {
+  const isBrowser = typeof window !== "undefined";
+  const serverPath = "/orders".replace(/^\//, "");
+  const url = isBrowser ? new URL(`/api/${serverPath}`, window.location.origin) : new URL(serverPath, BASE_URL);
+  for (const [k, v] of Object.entries(params)) {
+    if (v != null && v !== "") url.searchParams.set(k, String(v));
+  }
+  const res = await fetch(url.toString(), { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(`Request failed ${res.status}`);
+  const nextUpdated = res.headers.get("x-next-updated-since");
+  const data = (await res.json()) as unknown;
+  const arr = z.array(orderSchema).safeParse(data);
+  if (!arr.success) throw new Error("Invalid Order[] payload");
+  return { orders: arr.data, nextUpdatedSince: nextUpdated };
+}
+
 

@@ -13,6 +13,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const text = await upstream.text();
     res.status(upstream.status);
     res.setHeader("content-type", upstream.headers.get("content-type") || "application/json");
+    const watermark = upstream.headers.get("x-next-updated-since");
+    if (watermark) res.setHeader("x-next-updated-since", watermark);
     res.send(text);
   } catch (e: any) {
     res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });
