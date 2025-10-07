@@ -1,3 +1,4 @@
+import Head from "next/head";
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
@@ -20,6 +21,10 @@ export default function ProductPage() {
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
+      <Head>
+        <title>{product ? `${product.title} — 1sell` : "Товар — 1sell"}</title>
+        {product?.description && <meta name="description" content={product.description} />}
+      </Head>
       <a href="/">← Каталог</a>
       <h1>Товар</h1>
       {!product && <div style={{ background: "#f8f8f8", height: 60, borderRadius: 8 }} />}

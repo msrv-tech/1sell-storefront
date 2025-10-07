@@ -12,6 +12,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const text = await upstream.text();
     res.status(upstream.status);
     res.setHeader("content-type", upstream.headers.get("content-type") || "application/json");
+    if (upstream.ok) {
+      res.setHeader("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=120");
+    }
     res.send(text);
   } catch (e: any) {
     res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });

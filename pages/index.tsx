@@ -1,3 +1,4 @@
+import Head from "next/head";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
@@ -59,6 +60,10 @@ export default function HomePage() {
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: 16 }}>
+      <Head>
+        <title>Каталог — 1sell Storefront</title>
+        <meta name="description" content="Каталог товаров с фильтрами и поиском" />
+      </Head>
       <h1>Каталог</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <input
