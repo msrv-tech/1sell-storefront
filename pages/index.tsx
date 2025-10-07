@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
+import { useCart } from "../lib/cart_context";
 import { listCatalogProducts, Product } from "../lib/api";
 
 const fetcher = async (key: string) => {
@@ -37,6 +38,7 @@ export default function HomePage() {
   const { data, error, isLoading } = useSWR<Product[]>(key, fetcher, { revalidateOnFocus: false });
 
   const items = data || [];
+  const { add } = useCart();
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
   const pageItems = items.slice(start, end);
@@ -93,6 +95,9 @@ export default function HomePage() {
                 {p.brand && <div style={{ color: "#555", fontSize: 12 }}>{p.brand}</div>}
                 {p.category && <div style={{ color: "#777", fontSize: 12 }}>{p.category}</div>}
               </a>
+              <div style={{ marginTop: 8 }}>
+                <button onClick={() => add({ productId: id, title: p.title })}>В корзину</button>
+              </div>
             </li>
           );
         })}

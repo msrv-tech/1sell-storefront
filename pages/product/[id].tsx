@@ -1,6 +1,7 @@
 import { useRouter } from "next/router";
 import useSWR from "swr";
 import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
+import { useCart } from "../../lib/cart_context";
 
 const fetchOffers = async (product_id: string) => await listCatalogOffers({ product_id });
 
@@ -12,6 +13,7 @@ export default function ProductPage() {
     return all.filter(p => (p.id || p.external_id) === id);
   });
   const product = products?.[0];
+  const { add } = useCart();
   const { data: offers } = useSWR<Offer[]>(product ? `offers:${id}` : null, () => fetchOffers(id));
 
   return (
@@ -27,7 +29,14 @@ export default function ProductPage() {
         </div>
       )}
 
-      <h2>Офферы</h2>
+      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <h2 style={{ margin: 0 }}>Офферы</h2>
+        {product && (
+          <button onClick={() => add({ productId: product.id || product.external_id || "", title: product.title })}>
+            В корзину
+          </button>
+        )}
+      </div>
       <ul style={{ listStyle: "none", padding: 0 }}>
         {(offers || []).map((o, idx) => (
           <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee" }}>
