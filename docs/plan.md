@@ -4,38 +4,40 @@
 
 ```yaml
 step:
-  id: PLAN-SF-001
-  title: Каталог/поиск/фильтры (read-only)
+  id: PLAN-SF-003
+  title: Генерация типов из OpenAPI и API‑клиент
+  task_ref: TASK-3001
   depends_on: []
-  produces:
-    - pages/index.tsx
-    - lib/api.ts
-    - __tests__/catalog.spec.ts
-  contracts:
-    - contracts/http/core.openapi.yaml#/paths/~1catalog~1products/get
-  acceptance:
-    - Список/карточка; фильтры; кеш; без PII
-  checklist:
-    - Клиент к публичному API
-    - Страницы и компоненты
-    - Тест smoke
+  produces: []
+  acceptance: []
 ```
 
 ```yaml
 step:
-  id: PLAN-SF-002
-  title: Чекаут (создание заказа в ядре)
-  depends_on: [PLAN-SF-001, CONTRACTS-ORDER-POST]
-  produces:
-    - pages/checkout.tsx
-    - pages/api/checkout.ts
-    - __tests__/checkout.spec.ts
-  contracts:
-    - contracts/http/core.openapi.yaml#/paths/~1orders/post
-  acceptance:
-    - Создаёт заказ; ответ по DTO Order; логирование события
-  checklist:
-    - Формы/валидация/UX
-    - Серверный обработчик → Core API
-    - E2E smoke
+  id: PLAN-SF-004
+  title: Поиск/пагинация каталога (UI)
+  task_ref: TASK-3002
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-005
+  title: Витрина офферов продукта
+  task_ref: TASK-3003
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-006
+  title: Обновление клиента под /products delta
+  task_ref: TASK-3004
+  depends_on: []
+  produces: []
+  acceptance: []
 ```
