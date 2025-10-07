@@ -7,16 +7,20 @@ PLAN = ROOT / "docs" / "plan.md"
 STATE = ROOT / "docs" / ".planstate.json"
 TASKS_DIR = ROOT / "docs" / "tasks"
 
-STEP_RE = re.compile(r"```yaml\s*step:\s*(.*?)```", re.S)
+STEP_RE = re.compile(r"```yaml\s*(.*?)```", re.S)
 
 def load_steps() -> List[Dict]:
     txt = PLAN.read_text(encoding="utf-8")
     blocks = STEP_RE.findall(txt)
-    steps = []
+    steps: List[Dict] = []
     import yaml
+
     for b in blocks:
-        data = yaml.safe_load("step:\n" + b)
-        steps.append(data["step"])
+        data = yaml.safe_load(b)
+        if isinstance(data, dict) and "step" in data:
+            steps.append(data["step"])
+    if not steps:
+        raise ValueError("No valid YAML steps found in docs/plan.md")
     return steps
 
 def load_state() -> Dict:
@@ -30,10 +34,10 @@ def save_state(state: Dict):
 def is_step_done(step: Dict, state: Dict) -> bool:
     if step["id"] in state["completed"]:
         return True
-    for p in step.get("produces", []):
-        if not (ROOT / p).exists():
-            return False
-    return False
+    produces = step.get("produces", []) or []
+    if not produces:
+        return False
+    return all((ROOT / p).exists() for p in produces)
 
 def deps_satisfied(step: Dict, state: Dict) -> bool:
     return all(d in state["completed"] for d in step.get("depends_on", []))
@@ -83,8 +87,10 @@ def main():
 
     nxt = pick_next(steps, state)
     if not nxt:
+        # Persist current state even if there is no next step available
+        save_state(state)
         print("Нет доступных шагов: либо всё сделано, либо зависимостей не хватает.")
-        sys.exit(0)
+        return
 
     task_path = write_task_md(nxt)
     if nxt["id"] not in state["in_progress"]:
