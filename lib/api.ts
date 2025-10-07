@@ -15,6 +15,14 @@ export const productSchema = z.object({
 
 export type Product = z.infer<typeof productSchema>;
 
+export const orderSchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  total: z.number(),
+});
+
+export type Order = z.infer<typeof orderSchema>;
+
 // Use Next.js API route as proxy to avoid CORS in browser
 const BASE_URL = typeof window === "undefined"
   ? (process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080")
@@ -39,7 +47,8 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
     return cached.data as T;
   }
   const isBrowser = typeof window !== "undefined";
-  const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(path, BASE_URL);
+  const serverPath = path.replace(/^\//, "");
+  const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(serverPath, BASE_URL);
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") url.searchParams.set(k, v);
   }
@@ -57,6 +66,28 @@ export async function listCatalogProducts(params: { category?: string; q?: strin
   const arr = z.array(productSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Product[] payload");
   return arr.data;
+}
+
+async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest): Promise<TResponse> {
+  const isBrowser = typeof window !== "undefined";
+  const serverPath = path.replace(/^\//, "");
+  const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(serverPath, BASE_URL);
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Request failed ${res.status}`);
+  }
+  return (await res.json()) as TResponse;
+}
+
+export async function createOrder(payload: { items: Array<Record<string, unknown>> }): Promise<Order> {
+  const data = await postJson<Parameters<typeof createOrder>[0], unknown>("/orders", payload);
+  const parsed = orderSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Invalid Order payload");
+  return parsed.data;
 }
 
 
