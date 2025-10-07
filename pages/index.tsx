@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
+import { useToast } from "../lib/toast";
 import { listCatalogProducts, Product } from "../lib/api";
 
 const fetcher = async (key: string) => {
@@ -39,6 +40,7 @@ export default function HomePage() {
 
   const items = data || [];
   const { add } = useCart();
+  const { show } = useToast();
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
   const pageItems = items.slice(start, end);
@@ -83,8 +85,14 @@ export default function HomePage() {
         <span>Стр. {page}</span>
         <button disabled={end >= items.length} onClick={() => setPage((p) => p + 1)}>{">"}</button>
       </div>
-      {isLoading && <p>Загрузка…</p>}
-      {error && <p>Ошибка загрузки</p>}
+      {isLoading && (
+        <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+          {Array.from({ length: pageSize }).map((_, i) => (
+            <li key={i} style={{ border: "1px solid #eee", borderRadius: 8, padding: 12, background: "#f8f8f8", height: 96 }} />
+          ))}
+        </ul>
+      )}
+      {error && (show({ type: "error", text: "Ошибка загрузки каталога" }), <p>Ошибка загрузки</p>)}
       <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
         {pageItems.map((p) => {
           const id = p.id || p.external_id || "";
@@ -96,7 +104,7 @@ export default function HomePage() {
                 {p.category && <div style={{ color: "#777", fontSize: 12 }}>{p.category}</div>}
               </a>
               <div style={{ marginTop: 8 }}>
-                <button onClick={() => add({ productId: id, title: p.title })}>В корзину</button>
+                <button onClick={() => { add({ productId: id, title: p.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>В корзину</button>
               </div>
             </li>
           );

@@ -2,6 +2,7 @@ import { useRouter } from "next/router";
 import useSWR from "swr";
 import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
 import { useCart } from "../../lib/cart_context";
+import { useToast } from "../../lib/toast";
 
 const fetchOffers = async (product_id: string) => await listCatalogOffers({ product_id });
 
@@ -14,13 +15,14 @@ export default function ProductPage() {
   });
   const product = products?.[0];
   const { add } = useCart();
+  const { show } = useToast();
   const { data: offers } = useSWR<Offer[]>(product ? `offers:${id}` : null, () => fetchOffers(id));
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
       <a href="/">← Каталог</a>
       <h1>Товар</h1>
-      {!product && <p>Загрузка…</p>}
+      {!product && <div style={{ background: "#f8f8f8", height: 60, borderRadius: 8 }} />}
       {product && (
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{product.title}</div>
@@ -32,7 +34,7 @@ export default function ProductPage() {
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <h2 style={{ margin: 0 }}>Офферы</h2>
         {product && (
-          <button onClick={() => add({ productId: product.id || product.external_id || "", title: product.title })}>
+          <button onClick={() => { add({ productId: product.id || product.external_id || "", title: product.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>
             В корзину
           </button>
         )}
