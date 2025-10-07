@@ -1,4 +1,4 @@
-.PHONY: plan.next verify lint test contracts-validate docker.build docker.verify js.test
+.PHONY: plan.next verify lint test contracts-validate docker.build docker.verify js.test prod.build prod.up prod.down
 
 plan.next:
 	docker compose run --rm app python3 scripts/continue_by_plan.py
@@ -25,5 +25,14 @@ docker.verify: docker.build
 	docker compose run --rm app make test || true
 	docker compose run --rm app make contracts-validate
 	docker compose run --rm app make js.test || true
+
+prod.build:
+	docker compose -f docker-compose.prod.yml build --pull
+
+prod.up: prod.build
+	CORE_API_BASE_URL=$${CORE_API_BASE_URL:-http://localhost:8080/api/v1} docker compose -f docker-compose.prod.yml up -d
+
+prod.down:
+	docker compose -f docker-compose.prod.yml down -v || true
 
 

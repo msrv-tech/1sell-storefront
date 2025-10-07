@@ -1,0 +1,17 @@
+version: "3.9"
+services:
+  web:
+    build:
+      context: .
+      target: runner
+    environment:
+      - CORE_API_BASE_URL=${CORE_API_BASE_URL:-http://localhost:8080/api/v1}
+      - NEXT_PUBLIC_CORE_API_BASE_URL=${CORE_API_BASE_URL:-http://localhost:8080/api/v1}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
