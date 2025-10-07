@@ -23,6 +23,16 @@ export const orderSchema = z.object({
 
 export type Order = z.infer<typeof orderSchema>;
 
+export const offerSchema = z.object({
+  id: z.string().optional(),
+  product_id: z.string().optional(),
+  sku: z.string().optional(),
+  price: z.number().optional(),
+  currency: z.string().optional(),
+});
+
+export type Offer = z.infer<typeof offerSchema>;
+
 // Use Next.js API route as proxy to avoid CORS in browser
 const BASE_URL = typeof window === "undefined"
   ? (process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080")
@@ -65,6 +75,13 @@ export async function listCatalogProducts(params: { category?: string; q?: strin
   const data = await getJson<unknown>("/catalog/products", params);
   const arr = z.array(productSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Product[] payload");
+  return arr.data;
+}
+
+export async function listCatalogOffers(params: { product_id?: string } = {}): Promise<Offer[]> {
+  const data = await getJson<unknown>("/catalog/offers", params);
+  const arr = z.array(offerSchema).safeParse(data);
+  if (!arr.success) throw new Error("Invalid Offer[] payload");
   return arr.data;
 }
 
