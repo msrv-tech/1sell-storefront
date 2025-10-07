@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
 import { useToast } from "../lib/toast";
+import { useI18n } from "../lib/i18n";
 import { listCatalogProducts, Product } from "../lib/api";
 
 const fetcher = async (key: string) => {
@@ -42,6 +43,7 @@ export default function HomePage() {
   const items = data || [];
   const { add } = useCart();
   const { show } = useToast();
+  const { t } = useI18n();
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
   const pageItems = items.slice(start, end);
@@ -64,16 +66,16 @@ export default function HomePage() {
         <title>Каталог — 1sell Storefront</title>
         <meta name="description" content="Каталог товаров с фильтрами и поиском" />
       </Head>
-      <h1>Каталог</h1>
+      <h1>{t("catalog")}</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <input
-          placeholder="Поиск"
+          placeholder={t("search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           style={{ flex: 1, padding: 8 }}
         />
         <input
-          placeholder="Категория"
+          placeholder={t("category")}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           style={{ width: 200, padding: 8 }}
@@ -109,7 +111,7 @@ export default function HomePage() {
                 {p.category && <div style={{ color: "#777", fontSize: 12 }}>{p.category}</div>}
               </a>
               <div style={{ marginTop: 8 }}>
-                <button onClick={() => { add({ productId: id, title: p.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>В корзину</button>
+                <button onClick={() => { add({ productId: id, title: p.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>{t("add_to_cart")}</button>
               </div>
             </li>
           );

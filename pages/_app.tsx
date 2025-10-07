@@ -1,14 +1,27 @@
 import type { AppProps } from "next/app";
 import { CartProvider } from "../lib/cart_context";
 import { ToastProvider } from "../lib/toast";
+import { I18nProvider, useI18n } from "../lib/i18n";
 
 export default function App({ Component, pageProps }: AppProps) {
   return (
-    <ToastProvider>
-      <CartProvider>
-        <Component {...pageProps} />
-      </CartProvider>
-    </ToastProvider>
+    <I18nProvider>
+      <ToastProvider>
+        <CartProvider>
+          <LangSwitcher />
+          <Component {...pageProps} />
+        </CartProvider>
+      </ToastProvider>
+    </I18nProvider>
+  );
+}
+
+function LangSwitcher() {
+  const { lang, setLang } = useI18n();
+  return (
+    <div style={{ position: "fixed", bottom: 12, right: 12, background: "#fff", border: "1px solid #eee", borderRadius: 8, padding: 6 }}>
+      <button onClick={() => setLang(lang === "ru" ? "en" : "ru")}>{lang.toUpperCase()}</button>
+    </div>
   );
 }
 

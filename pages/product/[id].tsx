@@ -4,6 +4,7 @@ import useSWR from "swr";
 import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
 import { useCart } from "../../lib/cart_context";
 import { useToast } from "../../lib/toast";
+import { useI18n } from "../../lib/i18n";
 
 const fetchOffers = async (product_id: string) => await listCatalogOffers({ product_id });
 
@@ -17,6 +18,7 @@ export default function ProductPage() {
   const product = products?.[0];
   const { add } = useCart();
   const { show } = useToast();
+  const { t } = useI18n();
   const { data: offers } = useSWR<Offer[]>(product ? `offers:${id}` : null, () => fetchOffers(id));
 
   return (
@@ -37,10 +39,10 @@ export default function ProductPage() {
       )}
 
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-        <h2 style={{ margin: 0 }}>Офферы</h2>
+        <h2 style={{ margin: 0 }}>{t("offers")}</h2>
         {product && (
           <button onClick={() => { add({ productId: product.id || product.external_id || "", title: product.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>
-            В корзину
+            {t("add_to_cart")}
           </button>
         )}
       </div>
