@@ -21,9 +21,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      <div style={{ position: "fixed", top: 16, right: 16, display: "flex", flexDirection: "column", gap: 8, zIndex: 1000 }}>
+      <div role="region" aria-label="Уведомления" aria-live="polite" aria-atomic="true" style={{ position: "fixed", top: 16, right: 16, display: "flex", flexDirection: "column", gap: 8, zIndex: 1000 }}>
         {items.map((i) => (
-          <div key={i.id} style={{ padding: "8px 12px", borderRadius: 8, color: "#fff", background: i.type === "error" ? "#c0392b" : i.type === "success" ? "#27ae60" : "#34495e", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
+          <div role="status" key={i.id} style={{ padding: "8px 12px", borderRadius: 8, color: "#fff", background: i.type === "error" ? "#c0392b" : i.type === "success" ? "#27ae60" : "#34495e", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
             {i.text}
           </div>
         ))}

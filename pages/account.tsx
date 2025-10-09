@@ -56,7 +56,8 @@ export default function AccountPage() {
       <div style={{ maxWidth: 600, margin: "0 auto", padding: 16 }}>
         <h1>Вход</h1>
         <form onSubmit={login}>
-          <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
+          <label htmlFor="email-input" style={{ display: "none" }}>Email</label>
+          <input id="email-input" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
           <button type="submit" style={{ marginLeft: 8 }}>Войти</button>
         </form>
       </div>

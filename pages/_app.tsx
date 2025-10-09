@@ -8,8 +8,11 @@ export default function App({ Component, pageProps }: AppProps) {
     <I18nProvider>
       <ToastProvider>
         <CartProvider>
+          <a href="#main" style={{ position: "absolute", left: -10000, top: "auto", width: 1, height: 1, overflow: "hidden", focus: { position: "static", width: "auto", height: "auto" } as any }}>Пропустить к содержимому</a>
           <LangSwitcher />
-          <Component {...pageProps} />
+          <main id="main">
+            <Component {...pageProps} />
+          </main>
         </CartProvider>
       </ToastProvider>
     </I18nProvider>

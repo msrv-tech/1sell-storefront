@@ -67,8 +67,8 @@ export default function CheckoutPage() {
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
       <form onSubmit={submit}>
-        <label style={{ display: "block", marginBottom: 8 }}>Items (JSON)</label>
-        <textarea
+        <label htmlFor="items-json" style={{ display: "block", marginBottom: 8 }}>Items (JSON)</label>
+        <textarea id="items-json"
           rows={6}
           style={{ width: "100%", fontFamily: "monospace", padding: 8 }}
           value={itemsJson}

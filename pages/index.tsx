@@ -74,13 +74,15 @@ export default function HomePage() {
       </Head>
       <h1>{t("catalog")}</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        <input
+        <label style={{ display: "none" }} htmlFor="search-input">{t("search")}</label>
+        <input id="search-input"
           placeholder={t("search")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           style={{ flex: 1, padding: 8 }}
         />
-        <input
+        <label style={{ display: "none" }} htmlFor="category-input">{t("category")}</label>
+        <input id="category-input"
           placeholder={t("category")}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
