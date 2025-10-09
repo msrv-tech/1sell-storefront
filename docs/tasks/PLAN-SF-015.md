@@ -1,6 +1,6 @@
 ---
-id: PLAN-SF-014
-title: Account: история заказов и трекинг
+id: PLAN-SF-015
+title: Catalog performance: кеш/пагинация/изображения
 repo: repo-a
 type: feature
 priority: P2
