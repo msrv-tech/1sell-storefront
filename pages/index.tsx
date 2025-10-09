@@ -1,4 +1,5 @@
 import Head from "next/head";
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
@@ -8,7 +9,12 @@ import { listCatalogProducts, Product } from "../lib/api";
 
 const fetcher = async (key: string) => {
   const url = new URL(key);
-  return await listCatalogProducts({ category: url.searchParams.get("category") || undefined, q: url.searchParams.get("q") || undefined });
+  return await listCatalogProducts({
+    category: url.searchParams.get("category") || undefined,
+    q: url.searchParams.get("q") || undefined,
+    page: parseInt(url.searchParams.get("page") || "1", 10) || 1,
+    pageSize: parseInt(url.searchParams.get("pageSize") || "12", 10) || 12,
+  });
 };
 
 export default function HomePage() {
@@ -110,6 +116,11 @@ export default function HomePage() {
                 {p.brand && <div style={{ color: "#555", fontSize: 12 }}>{p.brand}</div>}
                 {p.category && <div style={{ color: "#777", fontSize: 12 }}>{p.category}</div>}
               </a>
+              {Array.isArray((p as any).images) && (p as any).images[0] && (
+                <div style={{ position: "relative", width: "100%", height: 140, marginTop: 8 }}>
+                  <Image src={(p as any).images[0]} alt={p.title} fill sizes="(max-width: 960px) 100vw, 33vw" style={{ objectFit: "cover", borderRadius: 6 }} />
+                </div>
+              )}
               <div style={{ marginTop: 8 }}>
                 <button onClick={() => { add({ productId: id, title: p.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>{t("add_to_cart")}</button>
               </div>

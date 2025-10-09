@@ -11,6 +11,22 @@ const nextConfig = {
     };
     return config;
   },
+  images: {
+    remotePatterns: [
+      { protocol: 'http', hostname: '**' },
+      { protocol: 'https', hostname: '**' },
+    ],
+  },
+  async headers() {
+    return [
+      {
+        source: "/api/catalog/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=30, s-maxage=60, stale-while-revalidate=120" },
+        ],
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;

@@ -71,8 +71,14 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   return data as T;
 }
 
-export async function listCatalogProducts(params: { category?: string; q?: string } = {}): Promise<Product[]> {
-  const data = await getJson<unknown>("/catalog/products", params);
+export async function listCatalogProducts(params: { category?: string; q?: string; page?: number; pageSize?: number } = {}): Promise<Product[]> {
+  const qp: Record<string, string | undefined> = {
+    category: params.category,
+    q: params.q,
+    page: params.page != null ? String(params.page) : undefined,
+    pageSize: params.pageSize != null ? String(params.pageSize) : undefined,
+  };
+  const data = await getJson<unknown>("/catalog/products", qp);
   const arr = z.array(productSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Product[] payload");
   return arr.data;

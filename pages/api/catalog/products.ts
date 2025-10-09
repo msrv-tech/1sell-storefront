@@ -5,8 +5,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const coreBase = base.endsWith("/") ? base : base + "/";
   const buildUrl = (suffix: string) => {
     const u = new URL(suffix, coreBase); // preserve base path (/api/v1/)
+    const allowed = new Set(["category", "q", "page", "pageSize"]);
     for (const [k, v] of Object.entries(req.query)) {
-      if (typeof v === "string") u.searchParams.set(k, v);
+      if (typeof v === "string" && allowed.has(k)) u.searchParams.set(k, v);
     }
     return u;
   };
