@@ -1,0 +1,3 @@
+
+Открой docs/tasks/PLAN-SF-014.md и выполни чеклист.
+Не выходи за рамки acceptance. После правок запусти: make verify
