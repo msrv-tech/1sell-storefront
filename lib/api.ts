@@ -125,4 +125,12 @@ export async function listOrdersDelta(params: { updated_since?: string; status?:
   return { orders: arr.data, nextUpdatedSince: nextUpdated };
 }
 
+export async function createPaymentIntent(amount: number): Promise<{ payment_intent: string; client_secret: string; amount: number; currency: string }>{
+  return await postJson("/payments/intent", { amount });
+}
+
+export async function confirmPayment(payment_intent: string): Promise<{ payment_intent: string; status: string }>{
+  return await postJson("/payments/confirm", { payment_intent });
+}
+
 

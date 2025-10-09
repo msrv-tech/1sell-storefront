@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { createOrder, Order } from "../lib/api";
+import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 
 export default function CheckoutPage() {
   const [itemsJson, setItemsJson] = useState('[{"sku":"demo","qty":1}]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,6 +32,37 @@ export default function CheckoutPage() {
     }
   }
 
+  async function createPayment(e: React.MouseEvent) {
+    e.preventDefault();
+    setError(null);
+    setResult(null);
+    setLoading(true);
+    try {
+      const intent = await createPaymentIntent(1000);
+      setPaymentIntent(intent.payment_intent);
+      setClientSecret(intent.client_secret);
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function confirm(e: React.MouseEvent) {
+    e.preventDefault();
+    if (!paymentIntent) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await confirmPayment(paymentIntent);
+      if (res.status !== "succeeded") throw new Error("Оплата не прошла");
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
@@ -41,10 +74,21 @@ export default function CheckoutPage() {
           value={itemsJson}
           onChange={(e) => setItemsJson(e.target.value)}
         />
-        <button type="submit" disabled={loading} style={{ marginTop: 12, padding: "8px 12px" }}>
-          {loading ? "Отправка..." : "Создать заказ"}
-        </button>
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <button type="button" onClick={createPayment} disabled={loading}>
+            {paymentIntent ? "Платёж создан" : "Создать платёж"}
+          </button>
+          <button type="button" onClick={confirm} disabled={loading || !paymentIntent}>
+            Подтвердить оплату
+          </button>
+          <button type="submit" disabled={loading} style={{ padding: "8px 12px" }}>
+            {loading ? "Отправка..." : "Создать заказ"}
+          </button>
+        </div>
       </form>
+      {paymentIntent && (
+        <p style={{ marginTop: 8, color: "#555" }}>PI: {paymentIntent}, secret: {clientSecret}</p>
+      )}
       {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
       {result && (
         <pre style={{ marginTop: 12, background: "#f7f7f7", padding: 12 }}>{JSON.stringify(result, null, 2)}</pre>
