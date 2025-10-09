@@ -71,6 +71,9 @@ export default function HomePage() {
       <Head>
         <title>Каталог — 1sell Storefront</title>
         <meta name="description" content="Каталог товаров с фильтрами и поиском" />
+        <link rel="canonical" href={(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") + "/"} />
+        <meta property="og:title" content="Каталог — 1sell Storefront" />
+        <meta property="og:type" content="website" />
       </Head>
       <h1>{t("catalog")}</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>

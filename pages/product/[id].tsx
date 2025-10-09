@@ -26,6 +26,9 @@ export default function ProductPage() {
       <Head>
         <title>{product ? `${product.title} — 1sell` : "Товар — 1sell"}</title>
         {product?.description && <meta name="description" content={product.description} />}
+        <link rel="canonical" href={(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") + `/product/${id}`} />
+        {product && <meta property="og:title" content={`${product.title} — 1sell`} />}
+        <meta property="og:type" content="product" />
       </Head>
       <a href="/">← Каталог</a>
       <h1>Товар</h1>
