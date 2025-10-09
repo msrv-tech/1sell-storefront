@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-007
-  title: Чекаут: корзина и оформление заказа
-  task_ref: TASK-3011
+  id: PLAN-SF-013
+  title: Checkout: оплата (интеграция-заглушка)
+  task_ref: TASK-3021
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-008
-  title: Личный кабинет: логин/заказы/профиль (MVP)
-  task_ref: TASK-3012
+  id: PLAN-SF-014
+  title: Account: история заказов и трекинг
+  task_ref: TASK-3022
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-009
-  title: Ошибки/состояния загрузки (toasts, skeletons)
-  task_ref: TASK-3013
+  id: PLAN-SF-015
+  title: Catalog performance: кеш/пагинация/изображения
+  task_ref: TASK-3023
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-010
-  title: SEO + SSR кэш базовой витрины
-  task_ref: TASK-3014
+  id: PLAN-SF-016
+  title: Accessibility (a11y) базовые
+  task_ref: TASK-3024
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-011
-  title: i18n scaffold (ru/en)
-  task_ref: TASK-3015
+  id: PLAN-SF-017
+  title: SEO расширения: sitemap/robots, метатеги
+  task_ref: TASK-3025
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-012
-  title: E2E smoke для ключевых сценариев (catalog/checkout)
-  task_ref: TASK-3016
+  id: PLAN-SF-018
+  title: E2E расширение: сценарий оплаты
+  task_ref: TASK-3026
   depends_on: []
   produces: []
   acceptance: []

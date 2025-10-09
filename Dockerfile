@@ -15,8 +15,6 @@ RUN npm run build
 FROM node:20-slim AS runner
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-# Playwright runtime deps for Chromium in e2e runs (browsers themselves come from volume cache)
-RUN npx -y playwright@1.48.2 install-deps chromium
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 

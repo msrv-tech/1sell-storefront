@@ -5,11 +5,7 @@ services:
     working_dir: /app
     volumes:
       - .:/app
-      - playwright_cache:/root/.cache/ms-playwright
     environment:
       - CONTRACTS_TAG=contracts-v0.1.3
     command: sleep infinity
-
-volumes:
-  playwright_cache:
 

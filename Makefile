@@ -25,8 +25,6 @@ docker.verify: docker.build
 	docker compose run --rm app make test || true
 	docker compose run --rm app make contracts-validate
 	docker compose run --rm app make js.test || true
-	# E2E smoke (dev-сервер в контейнере)
-	docker compose run --rm -e NODE_ENV=development app sh -lc '(npm run dev & sleep 4) && E2E_BASE_URL=http://localhost:3000 npx -y playwright@1.48.2 test tests/e2e/catalog.spec.ts'
 
 prod.build:
 	docker compose -f docker-compose.prod.yml build --pull
@@ -38,10 +36,6 @@ prod.down:
 	docker compose -f docker-compose.prod.yml down -v || true
 
 e2e:
-	docker compose run --rm -e NODE_ENV=development app sh -lc 'npm run e2e:install && (npm run dev & sleep 4) && E2E_BASE_URL=http://localhost:3000 npm run e2e'
-
-.PHONY: e2e.install
-e2e.install:
-	docker compose run --rm app sh -lc 'npx -y playwright@1.48.2 install chromium --with-deps'
+	docker compose run --rm -p 3000:3000 -e NEXT_PUBLIC_CORE_API_BASE_URL=$${CORE_API_BASE_URL:-http://localhost:8080/api/v1} app sh -lc 'npm run e2e:install && (npm run dev & sleep 3) && E2E_BASE_URL=http://localhost:3000 npm run e2e'
 
 
