@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-013
-  title: "Checkout: оплата (интеграция-заглушка)"
-  task_ref: TASK-3021
+  id: PLAN-SF-019
+  title: Checkout: интеграция оплаты (эмуляция провайдера)
+  task_ref: TASK-3031
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-014
-  title: "Account: история заказов и трекинг"
-  task_ref: TASK-3022
+  id: PLAN-SF-020
+  title: Account: адреса доставки и платежные методы (mock)
+  task_ref: TASK-3032
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-015
-  title: "Catalog performance: кеш/пагинация/изображения"
-  task_ref: TASK-3023
+  id: PLAN-SF-021
+  title: Performance: code splitting и lazy loading
+  task_ref: TASK-3033
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-016
-  title: "Accessibility (a11y) базовые"
-  task_ref: TASK-3024
+  id: PLAN-SF-022
+  title: PWA базовый (manifest/offline cache)
+  task_ref: TASK-3034
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-017
-  title: "SEO расширения: sitemap/robots, метатеги"
-  task_ref: TASK-3025
+  id: PLAN-SF-023
+  title: Мониторинг фронта (web-vitals, Sentry stub)
+  task_ref: TASK-3035
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-018
-  title: "E2E расширение: сценарий оплаты"
-  task_ref: TASK-3026
+  id: PLAN-SF-024
+  title: E2E: оплатный флоу
+  task_ref: TASK-3036
   depends_on: []
   produces: []
   acceptance: []
