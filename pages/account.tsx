@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { getSession, setSession, Session } from "../lib/session";
 import { listOrdersDelta, Order } from "../lib/api";
+import { createOrdersTracker } from "../lib/orders_tracking";
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
   const [email, setEmail] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
+  const [tracking, setTracking] = useState(false);
+  const [tracker] = useState(() => createOrdersTracker(4000));
 
   useEffect(() => { setSess(getSession()); }, []);
 
@@ -20,12 +23,33 @@ export default function AccountPage() {
     setSession(null);
     setSess(null);
     setOrders([]);
+    tracker.stop();
+    setTracking(false);
   }
 
   async function loadOrders() {
     const delta = await listOrdersDelta({ limit: 50 });
     setOrders(delta.orders);
   }
+
+  function toggleTracking() {
+    if (!tracking) {
+      tracker.start();
+      setTracking(true);
+    } else {
+      tracker.stop();
+      setTracking(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!tracking) return;
+    const id = setInterval(() => {
+      const { orders: all } = tracker.getState();
+      setOrders(all);
+    }, 1500);
+    return () => clearInterval(id);
+  }, [tracking, tracker]);
 
   if (!session) {
     return (
@@ -46,7 +70,10 @@ export default function AccountPage() {
         <button onClick={logout}>Выйти</button>
       </div>
       <div>Вы вошли как: {session.email}</div>
-      <button onClick={loadOrders} style={{ marginTop: 12 }}>Загрузить заказы</button>
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <button onClick={loadOrders}>Загрузить заказы</button>
+        <button onClick={toggleTracking}>{tracking ? "Остановить трекинг" : "Включить трекинг"}</button>
+      </div>
       <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
         {orders.map((o) => (
           <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
