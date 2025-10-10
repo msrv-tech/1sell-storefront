@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-025
-  title: Checkout UX polishing
-  task_ref: PLAN-SF-025
+  id: PLAN-SF-031
+  title: UI регистрации/входа по email
+  task_ref: PLAN-SF-031
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-026
-  title: Account UI улучшения
-  task_ref: PLAN-SF-026
+  id: PLAN-SF-032
+  title: OAuth Google кнопка и флоу
+  task_ref: PLAN-SF-032
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-027
-  title: Локализация: расширение переводов
-  task_ref: PLAN-SF-027
+  id: PLAN-SF-033
+  title: OAuth VK кнопка и флоу
+  task_ref: PLAN-SF-033
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-028
-  title: Lighthouse оптимизация
-  task_ref: PLAN-SF-028
+  id: PLAN-SF-034
+  title: Сессии: хранение токена, logout
+  task_ref: PLAN-SF-034
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-029
-  title: E2E расширение: account/оплата happy-path
-  task_ref: PLAN-SF-029
+  id: PLAN-SF-035
+  title: Email templates фронта (письма предпросмотр)
+  task_ref: PLAN-SF-035
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-030
-  title: Storybook/документация UI компонентов
-  task_ref: PLAN-SF-030
+  id: PLAN-SF-036
+  title: UX: валидация форм и сообщения об ошибках
+  task_ref: PLAN-SF-036
   depends_on: []
   produces: []
   acceptance: []
