@@ -1,6 +1,6 @@
 import type { AppProps, NextWebVitalsMetric } from "next/app";
 import { useEffect } from "react";
-import { CartProvider } from "../lib/cart_context";
+import { CartProvider, useCart } from "../lib/cart_context";
 import { ToastProvider } from "../lib/toast";
 import { I18nProvider, useI18n } from "../lib/i18n";
 import Head from "next/head";
@@ -19,6 +19,7 @@ export default function App({ Component, pageProps }: AppProps) {
     <I18nProvider>
       <ToastProvider>
         <CartProvider>
+          <TopNav />
           <Head>
             {/* Preconnects for faster third-party origins */}
             {require('react').createElement('link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: '' })}
@@ -49,6 +50,30 @@ function LangSwitcher() {
     <div style={{ position: "fixed", bottom: 12, right: 12, background: "#fff", border: "1px solid #eee", borderRadius: 8, padding: 6 }}>
       <button onClick={() => setLang(lang === "ru" ? "en" : "ru")}>{lang.toUpperCase()}</button>
     </div>
+  );
+}
+
+function TopNav() {
+  const { cart } = useCart();
+  const [email, setEmail] = require('react').useState<string | null>(null);
+  require('react').useEffect(() => {
+    // Read session from localStorage on client
+    try {
+      const s = (typeof window !== 'undefined') ? window.localStorage.getItem('session') : null;
+      if (s) {
+        const parsed = JSON.parse(s);
+        setEmail(parsed?.email || null);
+      }
+    } catch {}
+  }, []);
+  return (
+    <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderBottom: '1px solid #eee' }}>
+      <a href="/" style={{ textDecoration: 'none', color: 'inherit', fontWeight: 600 }}>1sell</a>
+      <nav style={{ display: 'flex', gap: 12 }}>
+        <a href="/account" style={{ textDecoration: 'none' }}>{email ? email : 'Войти'}</a>
+        <a href="/checkout" style={{ textDecoration: 'none' }}>Корзина ({cart.items.length})</a>
+      </nav>
+    </header>
   );
 }
 
