@@ -24,9 +24,11 @@ export default function AccountPage() {
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { show({ type: 'error', text: 'Неверный email' }); return; }
     const s: Session = { email };
     setSession(s);
     setSess(s);
+    show({ type: 'success', text: 'Вход выполнен' });
   }
 
   function logout() {
@@ -76,11 +78,12 @@ export default function AccountPage() {
   if (!session) {
     return (
       <div style={{ maxWidth: 600, margin: "0 auto", padding: 16 }}>
-        <h1>Вход</h1>
+        <h1>Вход / Регистрация</h1>
+        <p style={{ color: '#555', marginTop: 4 }}>Введите email; при отсутствии аккаунта он будет создан.</p>
         <form onSubmit={login}>
           <label htmlFor="email-input" style={{ display: "none" }}>Email</label>
-          <input id="email-input" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
-          <button type="submit" style={{ marginLeft: 8 }}>Войти</button>
+          <input id="email-input" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
+          <button type="submit" style={{ marginLeft: 8 }} disabled={!email}>Продолжить</button>
         </form>
       </div>
     );
