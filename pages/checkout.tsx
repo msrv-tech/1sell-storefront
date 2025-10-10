@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 
@@ -11,6 +11,7 @@ export default function CheckoutPage() {
   const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [redirectToken, setRedirectToken] = useState<string | null>(null);
+  const [isPaid, setIsPaid] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -84,6 +85,24 @@ export default function CheckoutPage() {
     }
   }
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const usp = new URLSearchParams(window.location.search);
+      const paid = usp.get('paid');
+      setIsPaid(paid === '1');
+    }
+  }, []);
+
+  function fillFromCart() {
+    try {
+      const raw = localStorage.getItem('sf_cart_v1');
+      if (!raw) return;
+      const cart = JSON.parse(raw);
+      const items = (cart?.items || []).map((i: any) => ({ sku: i.productId, qty: i.qty }));
+      setItemsJson(JSON.stringify(items));
+    } catch {}
+  }
+
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
@@ -95,7 +114,8 @@ export default function CheckoutPage() {
           value={itemsJson}
           onChange={(e) => setItemsJson(e.target.value)}
         />
-        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          <button type="button" onClick={fillFromCart} disabled={loading}>Из корзины</button>
           <button type="button" onClick={createPayment} disabled={loading}>
             {paymentIntent ? "Платёж создан" : "Создать платёж"}
           </button>
@@ -110,6 +130,7 @@ export default function CheckoutPage() {
           </button>
         </div>
       </form>
+      {isPaid && (<p style={{ marginTop: 8, color: '#2f855a' }}>Оплата подтверждена (paid=1)</p>)}
       {paymentIntent && (
         <p style={{ marginTop: 8, color: "#555" }}>PI: {paymentIntent}, secret: {clientSecret}</p>
       )}
