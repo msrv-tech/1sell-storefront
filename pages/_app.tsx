@@ -1,10 +1,12 @@
-import type { AppProps } from "next/app";
+import type { AppProps, NextWebVitalsMetric } from "next/app";
 import { CartProvider } from "../lib/cart_context";
 import { ToastProvider } from "../lib/toast";
 import { I18nProvider, useI18n } from "../lib/i18n";
 import Head from "next/head";
+import { initSentry, sendWebVital } from "../lib/monitoring";
 
 export default function App({ Component, pageProps }: AppProps) {
+  initSentry();
   return (
     <I18nProvider>
       <ToastProvider>
@@ -22,6 +24,11 @@ export default function App({ Component, pageProps }: AppProps) {
       </ToastProvider>
     </I18nProvider>
   );
+}
+
+export function reportWebVitals(metric: NextWebVitalsMetric) {
+  // Map next metric format to our sender
+  void sendWebVital({ name: metric.name, value: metric.value as number, id: metric.id, label: metric.label });
 }
 
 function LangSwitcher() {
