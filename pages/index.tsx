@@ -1,6 +1,5 @@
 import Head from "next/head";
-import dynamic from "next/dynamic";
-const CatalogGrid = dynamic(() => import("../components/CatalogGrid"), { ssr: false, loading: () => <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>{Array.from({ length: 6 }).map((_, i) => (<li key={i} style={{ border: '1px solid #eee', borderRadius: 8, padding: 12, background: '#f8f8f8', height: 160 }} />))}</ul> });
+import CatalogGrid from "../components/CatalogGrid";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";

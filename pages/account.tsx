@@ -21,6 +21,21 @@ export default function AccountPage() {
   const [tracker] = useState(() => createOrdersTracker(4000));
 
   useEffect(() => { setSess(getSession()); }, []);
+  // OAuth callback via URL param
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const usp = new URLSearchParams(window.location.search);
+    const oe = usp.get('oauth_email');
+    if (oe && !session) {
+      const s: Session = { email: oe };
+      setSession(s);
+      setSess(s);
+      show({ type: 'success', text: 'Вход через Google выполнен' });
+      usp.delete('oauth_email');
+      const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', url);
+    }
+  }, [session, show]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
@@ -85,6 +100,14 @@ export default function AccountPage() {
           <input id="email-input" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
           <button type="submit" style={{ marginLeft: 8 }} disabled={!email}>Продолжить</button>
         </form>
+        <div style={{ marginTop: 12 }}>
+          <button onClick={() => {
+            if (typeof window !== 'undefined') {
+              const ret = window.location.origin + '/account';
+              window.location.href = '/api/auth/google/start?return=' + encodeURIComponent(ret);
+            }
+          }}>Войти через Google</button>
+        </div>
       </div>
     );
   }
