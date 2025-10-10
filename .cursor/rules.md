@@ -9,7 +9,6 @@ TRIGGER PHRASE:
 ON TRIGGER:
 - Запусти docker compose build
 - Запусти make plan.next (всё выполняется внутри Docker)
-- Открой .cursor/next_hint.txt и следуй инструкциям
 - Реализуй ТОЛЬКО выбранный шаг (см. docs/tasks/PLAN-*.md)
 - Запусти make verify (внутри Docker)
 - После выполнения отметь задачу как выполненную

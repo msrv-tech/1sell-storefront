@@ -1,0 +1,34 @@
+export type Address = { id: string; line1: string; city: string; country: string; isDefault?: boolean };
+export type PaymentMethod = { id: string; type: 'card'; last4: string; isDefault?: boolean };
+
+const KEY = 'sf_account_v1';
+type State = { addresses: Address[]; methods: PaymentMethod[] };
+
+function read(): State {
+  if (typeof window === 'undefined') return { addresses: [], methods: [] };
+  try { return JSON.parse(localStorage.getItem(KEY) || '{}') as State } catch { return { addresses: [], methods: [] }; }
+}
+function write(s: State) { if (typeof window !== 'undefined') localStorage.setItem(KEY, JSON.stringify(s)); }
+
+export function listAddresses(): Address[] { return (read().addresses || []).slice(); }
+export function listMethods(): PaymentMethod[] { return (read().methods || []).slice(); }
+export function addAddress(a: Omit<Address,'id'>): Address {
+  const cur = read();
+  const id = `adr_${Math.random().toString(36).slice(2)}`;
+  const addr: Address = { id, ...a };
+  if (a.isDefault) cur.addresses.forEach(x => x.isDefault = false);
+  cur.addresses.push(addr); write(cur); return addr;
+}
+export function addMethod(m: Omit<PaymentMethod,'id'>): PaymentMethod {
+  const cur = read();
+  const id = `pm_${Math.random().toString(36).slice(2)}`;
+  const pm: PaymentMethod = { id, ...m };
+  if (m.isDefault) cur.methods.forEach(x => x.isDefault = false);
+  cur.methods.push(pm); write(cur); return pm;
+}
+export function removeAddress(id: string) { const cur = read(); cur.addresses = cur.addresses.filter(a => a.id !== id); write(cur); }
+export function removeMethod(id: string) { const cur = read(); cur.methods = cur.methods.filter(m => m.id !== id); write(cur); }
+export function setDefaultAddress(id: string) { const cur = read(); cur.addresses.forEach(a => a.isDefault = a.id === id); write(cur); }
+export function setDefaultMethod(id: string) { const cur = read(); cur.methods.forEach(m => m.isDefault = m.id === id); write(cur); }
+
+

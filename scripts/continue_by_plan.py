@@ -117,8 +117,7 @@ def main():
 Открой {task_path.relative_to(ROOT)} и выполни чеклист.
 Не выходи за рамки acceptance. После правок запусти: make verify
 """
-    (ROOT / ".cursor").mkdir(exist_ok=True)
-    (ROOT / ".cursor" / "next_hint.txt").write_text(hint, encoding="utf-8")
+
     print(hint)
 
 if __name__ == "__main__":
