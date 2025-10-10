@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 type Dict = Record<string, string>;
 const ru: Dict = {
@@ -9,6 +9,8 @@ const ru: Dict = {
   product: "Товар",
   offers: "Офферы",
   cart: "Корзина",
+  back_to_catalog: "← Каталог",
+  price: "Цена",
 };
 const en: Dict = {
   catalog: "Catalog",
@@ -18,6 +20,8 @@ const en: Dict = {
   product: "Product",
   offers: "Offers",
   cart: "Cart",
+  back_to_catalog: "← Catalog",
+  price: "Price",
 };
 
 type I18nCtx = {
@@ -30,6 +34,21 @@ const Ctx = createContext<I18nCtx | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLang] = useState<"ru" | "en">("ru");
+  // Restore language from localStorage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("lang");
+      if (saved === "ru" || saved === "en") {
+        setLang(saved);
+      }
+    }
+  }, []);
+  // Persist selected language
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("lang", lang);
+    }
+  }, [lang]);
   const dict = lang === "ru" ? ru : en;
   const value = useMemo<I18nCtx>(() => ({ lang, setLang, t: (k) => dict[k] || String(k) }), [lang, dict]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

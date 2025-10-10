@@ -30,8 +30,8 @@ export default function ProductPage() {
         {product && <meta property="og:title" content={`${product.title} — 1sell`} />}
         <meta property="og:type" content="product" />
       </Head>
-      <a href="/">← Каталог</a>
-      <h1>Товар</h1>
+      <a href="/">{t("back_to_catalog")}</a>
+      <h1>{t("product")}</h1>
       {!product && <div style={{ background: "#f8f8f8", height: 60, borderRadius: 8 }} />}
       {product && (
         <div style={{ marginBottom: 16 }}>
@@ -53,7 +53,7 @@ export default function ProductPage() {
         {(offers || []).map((o, idx) => (
           <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee" }}>
             <div>SKU: {o.sku || "—"}</div>
-            <div>Цена: {o.price != null ? o.price : "—"} {o.currency || ""}</div>
+            <div>{t("price")}: {o.price != null ? o.price : "—"} {o.currency || ""}</div>
           </li>
         ))}
       </ul>
