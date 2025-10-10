@@ -8,6 +8,7 @@ import { createOrdersTracker } from "../lib/orders_tracking";
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
   const [email, setEmail] = useState("");
+  const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -97,8 +98,9 @@ export default function AccountPage() {
         <p style={{ color: '#555', marginTop: 4 }}>Введите email; при отсутствии аккаунта он будет создан.</p>
         <form onSubmit={login}>
           <label htmlFor="email-input" style={{ display: "none" }}>Email</label>
-          <input id="email-input" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8 }} />
-          <button type="submit" style={{ marginLeft: 8 }} disabled={!email}>Продолжить</button>
+          <input id="email-input" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8, borderColor: email && !emailValid ? '#b00' : undefined }} />
+          <button type="submit" style={{ marginLeft: 8 }} disabled={!emailValid}>Продолжить</button>
+          {!emailValid && email && <div style={{ color: '#b00', marginTop: 6 }}>Введите валидный email</div>}
         </form>
         <div style={{ marginTop: 12 }}>
           <button onClick={() => {
@@ -172,11 +174,12 @@ export default function AccountPage() {
       {tab === 'methods' && (<>
       <h2 style={{ marginTop: 24 }}>Платёжные методы</h2>
       <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-        <input placeholder="Последние 4 цифры" value={pmLast4} onChange={(e) => setPmLast4(e.target.value)} />
+        <input placeholder="Последние 4 цифры" value={pmLast4} onChange={(e) => setPmLast4(e.target.value)} style={{ borderColor: pmLast4 && !/^[0-9]{4}$/.test(pmLast4) ? '#b00' : undefined }} />
         <button disabled={!/^[0-9]{4}$/.test(pmLast4)} onClick={async () => {
           const r = await fetch('/api/account/payment_methods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'card', last4: pmLast4 }) });
           const m = await r.json(); setMethods((prev) => [...prev, m]); setPmLast4(""); show({ type: 'success', text: 'Карта добавлена' });
         }}>Добавить карту</button>
+        {pmLast4 && !/^[0-9]{4}$/.test(pmLast4) && <div style={{ color: '#b00' }}>Введите последние 4 цифры</div>}
       </div>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {methods.map((m) => (

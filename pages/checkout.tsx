@@ -7,6 +7,7 @@ export default function CheckoutPage() {
   const [itemsJson, setItemsJson] = useState('[{"sku":"demo","qty":1}]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -20,9 +21,12 @@ export default function CheckoutPage() {
     let items: Array<Record<string, unknown>> = [];
     try {
       items = JSON.parse(itemsJson);
-      if (!Array.isArray(items)) throw new Error("items should be array");
+      if (!Array.isArray(items) || items.length === 0) throw new Error("должен быть непустой массив");
+      const invalid = items.find((it: any) => !it || typeof it.qty !== 'number' || it.qty <= 0 || (!it.sku && !it.offer_id));
+      if (invalid) throw new Error("каждый элемент должен иметь sku/offer_id и положительный qty");
+      setItemsError(null);
     } catch (err: any) {
-      setError("Неверный JSON items");
+      setItemsError(`Ошибка формата: ${err.message}`);
       return;
     }
     setLoading(true);
@@ -134,6 +138,7 @@ export default function CheckoutPage() {
       {paymentIntent && (
         <p style={{ marginTop: 8, color: "#555" }}>PI: {paymentIntent}, secret: {clientSecret}</p>
       )}
+      {itemsError && <p style={{ color: "#b00" }}>Items: {itemsError}</p>}
       {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
       {result && (
         <pre style={{ marginTop: 12, background: "#f7f7f7", padding: 12 }}>{JSON.stringify(result, null, 2)}</pre>
