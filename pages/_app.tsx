@@ -55,8 +55,8 @@ function LangSwitcher() {
 
 function TopNav() {
   const { cart } = useCart();
-  const [email, setEmail] = require('react').useState<string | null>(null);
-  require('react').useEffect(() => {
+  const [email, setEmail] = useState<string | null>(null);
+  useEffect(() => {
     // Read session from localStorage on client
     try {
       const s = (typeof window !== 'undefined') ? window.localStorage.getItem('session') : null;
