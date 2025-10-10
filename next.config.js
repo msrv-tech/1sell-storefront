@@ -2,6 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   experimental: {},
+  poweredByHeader: false,
   // Ensure file watching works reliably inside Docker (enable polling)
   webpackDevMiddleware: (config) => {
     config.watchOptions = {
@@ -23,6 +24,12 @@ const nextConfig = {
         source: "/api/catalog/:path*",
         headers: [
           { key: "Cache-Control", value: "public, max-age=30, s-maxage=60, stale-while-revalidate=120" },
+        ],
+      },
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=60, must-revalidate" },
         ],
       },
     ];
