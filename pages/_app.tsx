@@ -1,5 +1,5 @@
 import type { AppProps, NextWebVitalsMetric } from "next/app";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { CartProvider, useCart } from "../lib/cart_context";
 import { ToastProvider } from "../lib/toast";
 import { I18nProvider, useI18n } from "../lib/i18n";
@@ -28,7 +28,7 @@ export default function App({ Component, pageProps }: AppProps) {
             {require('react').createElement('link', { rel: 'manifest', href: '/manifest.json' })}
             {require('react').createElement('meta', { name: 'theme-color', content: '#111827' })}
           </Head>
-          <a href="#main" style={{ position: "absolute", left: -10000, top: "auto", width: 1, height: 1, overflow: "hidden", focus: { position: "static", width: "auto", height: "auto" } as any }}>Пропустить к содержимому</a>
+          <SkipLink />
           <LangSwitcher />
           <main id="main">
             <Component {...pageProps} />
@@ -74,6 +74,22 @@ function TopNav() {
         <a href="/checkout" style={{ textDecoration: 'none' }}>Корзина ({cart.items.length})</a>
       </nav>
     </header>
+  );
+}
+
+function SkipLink() {
+  const [focused, setFocused] = useState(false);
+  const hidden: React.CSSProperties = { position: "absolute", left: -10000, top: "auto", width: 1, height: 1, overflow: "hidden" };
+  const visible: React.CSSProperties = { position: "static", width: "auto", height: "auto" };
+  return (
+    <a
+      href="#main"
+      style={focused ? visible : hidden}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
+      Пропустить к содержимому
+    </a>
   );
 }
 
