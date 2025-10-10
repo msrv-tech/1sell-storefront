@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-031
-  title: UI регистрации/входа по email
-  task_ref: PLAN-SF-031
+  id: PLAN-SF-037
+  title: Корзина: хранение/пересчёт/валидации
+  task_ref: PLAN-SF-037
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-032
-  title: OAuth Google кнопка и флоу
-  task_ref: PLAN-SF-032
+  id: PLAN-SF-038
+  title: Checkout: форма адрес/контакты + POST /orders
+  task_ref: PLAN-SF-038
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-033
-  title: OAuth VK кнопка и флоу
-  task_ref: PLAN-SF-033
+  id: PLAN-SF-039
+  title: Экран подтверждения заказа (OrderPlaced)
+  task_ref: PLAN-SF-039
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-034
-  title: Сессии: хранение токена, logout
-  task_ref: PLAN-SF-034
+  id: PLAN-SF-040
+  title: Оплата (эмулятор): создание платежа и статусы
+  task_ref: PLAN-SF-040
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-035
-  title: Email templates фронта (письма предпросмотр)
-  task_ref: PLAN-SF-035
+  id: PLAN-SF-041
+  title: Auth guard/redirects + хранение токена, logout
+  task_ref: PLAN-SF-041
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,19 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-036
-  title: UX: валидация форм и сообщения об ошибках
-  task_ref: PLAN-SF-036
+  id: PLAN-SF-042
+  title: Account: история и детали заказа
+  task_ref: PLAN-SF-042
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-043
+  title: API клиент: обработка 401/429 и общие заголовки
+  task_ref: PLAN-SF-043
   depends_on: []
   produces: []
   acceptance: []
