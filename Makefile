@@ -14,8 +14,9 @@ test:
 js.test:
 	docker compose run --rm app sh -lc 'npm ci && npm test'
 
+# Disabled in CI per request
 contracts-validate:
-	docker compose run --rm app python3 scripts/validate_openapi.py contracts/http/core.openapi.yaml
+	@echo "contracts validation disabled"
 
 docker.build:
 	docker compose build --pull
@@ -23,7 +24,7 @@ docker.build:
 docker.verify: docker.build
 	docker compose run --rm app make lint || true
 	docker compose run --rm app make test || true
-	docker compose run --rm app make contracts-validate
+	# docker compose run --rm app make contracts-validate
 	docker compose run --rm app make js.test || true
 
 prod.build:

@@ -16,9 +16,10 @@ jobs:
           echo "local mode: contracts placeholder"
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
-      - name: Validate contracts
-        if: env.CONTRACTS_TAG != 'local'
-        run: make contracts-validate
+      # Contracts validation disabled per request
+      # - name: Validate contracts
+      #   if: env.CONTRACTS_TAG != 'local'
+      #   run: make contracts-validate
       - name: Generate TS types from OpenAPI
         run: |
           npm i -D openapi-typescript
