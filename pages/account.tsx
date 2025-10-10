@@ -107,6 +107,12 @@ export default function AccountPage() {
               window.location.href = '/api/auth/google/start?return=' + encodeURIComponent(ret);
             }
           }}>Войти через Google</button>
+          <button style={{ marginLeft: 8 }} onClick={() => {
+            if (typeof window !== 'undefined') {
+              const ret = window.location.origin + '/account';
+              window.location.href = '/api/auth/vk/start?return=' + encodeURIComponent(ret);
+            }
+          }}>Войти через VK</button>
         </div>
       </div>
     );
