@@ -1,4 +1,5 @@
 import type { AppProps, NextWebVitalsMetric } from "next/app";
+import { useEffect } from "react";
 import { CartProvider } from "../lib/cart_context";
 import { ToastProvider } from "../lib/toast";
 import { I18nProvider, useI18n } from "../lib/i18n";
@@ -7,13 +8,21 @@ import { initSentry, sendWebVital } from "../lib/monitoring";
 
 export default function App({ Component, pageProps }: AppProps) {
   initSentry();
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      const onLoad = () => navigator.serviceWorker.register('/sw.js').catch(() => {});
+      window.addEventListener('load', onLoad);
+      return () => window.removeEventListener('load', onLoad);
+    }
+  }, []);
   return (
     <I18nProvider>
       <ToastProvider>
         <CartProvider>
           <Head>
-            <link rel="manifest" href="/manifest.json" />
-            <meta name="theme-color" content="#111827" />
+            {/* Use createElement in dev to avoid jsxDEV edge in some toolchains */}
+            {require('react').createElement('link', { rel: 'manifest', href: '/manifest.json' })}
+            {require('react').createElement('meta', { name: 'theme-color', content: '#111827' })}
           </Head>
           <a href="#main" style={{ position: "absolute", left: -10000, top: "auto", width: 1, height: 1, overflow: "hidden", focus: { position: "static", width: "auto", height: "auto" } as any }}>Пропустить к содержимому</a>
           <LangSwitcher />

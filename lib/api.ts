@@ -79,9 +79,19 @@ export async function listCatalogProducts(params: { category?: string; q?: strin
     pageSize: params.pageSize != null ? String(params.pageSize) : undefined,
   };
   const data = await getJson<unknown>("/catalog/products", qp);
-  const arr = z.array(productSchema).safeParse(data);
-  if (!arr.success) throw new Error("Invalid Product[] payload");
-  return arr.data;
+  // Accept either an array of products or an envelope { items: Product[] }
+  const directArray = z.array(productSchema).safeParse(data);
+  if (directArray.success) return directArray.data;
+  const maybeEnvelope = z
+    .object({ items: z.array(productSchema) })
+    .passthrough()
+    .safeParse(data);
+  if (maybeEnvelope.success) return maybeEnvelope.data.items;
+  if (process.env.NODE_ENV !== "production") {
+    // eslint-disable-next-line no-console
+    console.error("Invalid products payload", data);
+  }
+  throw new Error("Invalid Product[] payload");
 }
 
 export async function listCatalogOffers(params: { product_id?: string } = {}): Promise<Offer[]> {

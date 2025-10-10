@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getSession, setSession, Session } from "../lib/session";
 import { listOrdersDelta, Order } from "../lib/api";
 import type { Address, PaymentMethod } from "../lib/account_store";
+import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
 
 export default function AccountPage() {
@@ -14,6 +15,8 @@ export default function AccountPage() {
   const [adrCity, setAdrCity] = useState("");
   const [adrCountry, setAdrCountry] = useState("");
   const [pmLast4, setPmLast4] = useState("");
+  const [tab, setTab] = useState<'orders'|'addresses'|'methods'>('orders');
+  const { show } = useToast();
   const [tracking, setTracking] = useState(false);
   const [tracker] = useState(() => createOrdersTracker(4000));
 
@@ -33,6 +36,18 @@ export default function AccountPage() {
     tracker.stop();
     setTracking(false);
   }
+
+  useEffect(() => {
+    const usp = new URLSearchParams(typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '');
+    const t = (usp.get('tab') as any) || 'orders';
+    if (t === 'addresses' || t === 'methods' || t === 'orders') setTab(t);
+  }, []);
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const usp = new URLSearchParams(); usp.set('tab', tab);
+      window.location.hash = usp.toString();
+    }
+  }, [tab]);
 
   async function loadOrders() {
     const delta = await listOrdersDelta({ limit: 50 });
@@ -78,48 +93,69 @@ export default function AccountPage() {
         <button onClick={logout}>Выйти</button>
       </div>
       <div>Вы вошли как: {session.email}</div>
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button onClick={loadOrders}>Загрузить заказы</button>
-        <button onClick={toggleTracking}>{tracking ? "Остановить трекинг" : "Включить трекинг"}</button>
-      </div>
+      <nav style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <button onClick={() => setTab('orders')} aria-pressed={tab==='orders'}>Заказы</button>
+        <button onClick={() => setTab('addresses')} aria-pressed={tab==='addresses'}>Адреса</button>
+        <button onClick={() => setTab('methods')} aria-pressed={tab==='methods'}>Платёжные методы</button>
+      </nav>
 
+      {tab === 'orders' && (
+        <div>
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button onClick={loadOrders}>Загрузить заказы</button>
+            <button onClick={toggleTracking}>{tracking ? "Остановить трекинг" : "Включить трекинг"}</button>
+          </div>
+          <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
+            {orders.map((o) => (
+              <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
+                #{o.id} — {o.status} — {o.total}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {tab === 'addresses' && (<>
       <h2 style={{ marginTop: 24 }}>Адреса доставки</h2>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <input placeholder="Строка адреса" value={adrLine1} onChange={(e) => setAdrLine1(e.target.value)} />
         <input placeholder="Город" value={adrCity} onChange={(e) => setAdrCity(e.target.value)} />
         <input placeholder="Страна" value={adrCountry} onChange={(e) => setAdrCountry(e.target.value)} />
-        <button onClick={async () => {
+        <button disabled={!adrLine1 || !adrCity || !adrCountry} onClick={async () => {
           const r = await fetch('/api/account/addresses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }) });
-          const a = await r.json(); setAddresses((prev) => [...prev, a]); setAdrLine1(""); setAdrCity(""); setAdrCountry("");
+          const a = await r.json(); setAddresses((prev) => [...prev, a]); setAdrLine1(""); setAdrCity(""); setAdrCountry(""); show({ type: 'success', text: 'Адрес добавлен' });
         }}>Добавить</button>
       </div>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {addresses.map((a) => (
           <li key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
             <span>{a.line1}, {a.city}, {a.country} {a.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'PATCH' }); setAddresses((prev) => prev.map(x => ({ ...x, isDefault: x.id === a.id }))); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'DELETE' }); setAddresses((prev) => prev.filter(x => x.id !== a.id)); }}>Удалить</button>
+            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'PATCH' }); setAddresses((prev) => prev.map(x => ({ ...x, isDefault: x.id === a.id }))); show({ type: 'success', text: 'Адрес по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
+            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'DELETE' }); setAddresses((prev) => prev.filter(x => x.id !== a.id)); show({ type: 'success', text: 'Адрес удалён' }); }}>Удалить</button>
           </li>
         ))}
       </ul>
+      </>)}
 
+      {tab === 'methods' && (<>
       <h2 style={{ marginTop: 24 }}>Платёжные методы</h2>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <input placeholder="Последние 4 цифры" value={pmLast4} onChange={(e) => setPmLast4(e.target.value)} />
-        <button onClick={async () => {
+        <button disabled={!/^[0-9]{4}$/.test(pmLast4)} onClick={async () => {
           const r = await fetch('/api/account/payment_methods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'card', last4: pmLast4 }) });
-          const m = await r.json(); setMethods((prev) => [...prev, m]); setPmLast4("");
+          const m = await r.json(); setMethods((prev) => [...prev, m]); setPmLast4(""); show({ type: 'success', text: 'Карта добавлена' });
         }}>Добавить карту</button>
       </div>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {methods.map((m) => (
           <li key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
             <span>Карта **** {m.last4} {m.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'PATCH' }); setMethods((prev) => prev.map(x => ({ ...x, isDefault: x.id === m.id }))); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'DELETE' }); setMethods((prev) => prev.filter(x => x.id !== m.id)); }}>Удалить</button>
+            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'PATCH' }); setMethods((prev) => prev.map(x => ({ ...x, isDefault: x.id === m.id }))); show({ type: 'success', text: 'Метод по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
+            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'DELETE' }); setMethods((prev) => prev.filter(x => x.id !== m.id)); show({ type: 'success', text: 'Метод удалён' }); }}>Удалить</button>
           </li>
         ))}
       </ul>
+      </>)}
       <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
         {orders.map((o) => (
           <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>

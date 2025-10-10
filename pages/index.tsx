@@ -45,11 +45,16 @@ export default function HomePage() {
     return url.toString();
   }, [category, q, page, pageSize]);
 
-  const { data, error, isLoading } = useSWR<Product[]>(key, fetcher, { revalidateOnFocus: false });
+  const { data, error, isLoading } = useSWR<Product[]>(key, fetcher);
+  const { show } = useToast();
+  useEffect(() => {
+    if (error) {
+      show({ type: "error", text: "Ошибка загрузки каталога" });
+    }
+  }, [error, show]);
 
   const items = data || [];
   const { add } = useCart();
-  const { show } = useToast();
   const { t } = useI18n();
   const start = (page - 1) * pageSize;
   const end = start + pageSize;
@@ -111,7 +116,7 @@ export default function HomePage() {
           ))}
         </ul>
       )}
-      {error && (show({ type: "error", text: "Ошибка загрузки каталога" }), <p>Ошибка загрузки</p>)}
+      {error && <p>Ошибка загрузки</p>}
       <CatalogGrid products={pageItems} onAdd={(id, title) => { add({ productId: id, title }); show({ type: 'success', text: 'Добавлено в корзину' }); }} t={t} />
     </div>
   );
