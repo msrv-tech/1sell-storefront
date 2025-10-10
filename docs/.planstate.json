@@ -1,9 +1,10 @@
 {
   "completed": [
-    "PLAN-SF-019"
+    "PLAN-SF-019",
+    "PLAN-SF-020"
   ],
   "in_progress": [
-    "PLAN-SF-020"
+    "PLAN-SF-021"
   ],
   "skipped": []
 }

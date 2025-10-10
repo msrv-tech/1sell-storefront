@@ -1,5 +1,6 @@
 import Head from "next/head";
-import Image from "next/image";
+import dynamic from "next/dynamic";
+const CatalogGrid = dynamic(() => import("../components/CatalogGrid"), { ssr: false, loading: () => <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>{Array.from({ length: 6 }).map((_, i) => (<li key={i} style={{ border: '1px solid #eee', borderRadius: 8, padding: 12, background: '#f8f8f8', height: 160 }} />))}</ul> });
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
@@ -111,28 +112,7 @@ export default function HomePage() {
         </ul>
       )}
       {error && (show({ type: "error", text: "Ошибка загрузки каталога" }), <p>Ошибка загрузки</p>)}
-      <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
-        {pageItems.map((p) => {
-          const id = p.id || p.external_id || "";
-          return (
-            <li key={id} style={{ border: "1px solid #eee", borderRadius: 8, padding: 12 }}>
-              <a href={`/product/${id}`} style={{ textDecoration: "none", color: "inherit" }}>
-                <div style={{ fontWeight: 600, marginBottom: 6 }}>{p.title}</div>
-                {p.brand && <div style={{ color: "#555", fontSize: 12 }}>{p.brand}</div>}
-                {p.category && <div style={{ color: "#777", fontSize: 12 }}>{p.category}</div>}
-              </a>
-              {Array.isArray((p as any).images) && (p as any).images[0] && (
-                <div style={{ position: "relative", width: "100%", height: 140, marginTop: 8 }}>
-                  <Image src={(p as any).images[0]} alt={p.title} fill sizes="(max-width: 960px) 100vw, 33vw" style={{ objectFit: "cover", borderRadius: 6 }} />
-                </div>
-              )}
-              <div style={{ marginTop: 8 }}>
-                <button onClick={() => { add({ productId: id, title: p.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>{t("add_to_cart")}</button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <CatalogGrid products={pageItems} onAdd={(id, title) => { add({ productId: id, title }); show({ type: 'success', text: 'Добавлено в корзину' }); }} t={t} />
     </div>
   );
 }
