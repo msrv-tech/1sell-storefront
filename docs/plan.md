@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-019
-  title: Checkout: интеграция оплаты (эмуляция провайдера)
-  task_ref: TASK-3031
+  id: PLAN-SF-025
+  title: Checkout UX polishing
+  task_ref: PLAN-SF-025
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-020
-  title: Account: адреса доставки и платежные методы (mock)
-  task_ref: TASK-3032
+  id: PLAN-SF-026
+  title: Account UI улучшения
+  task_ref: PLAN-SF-026
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-021
-  title: Performance: code splitting и lazy loading
-  task_ref: TASK-3033
+  id: PLAN-SF-027
+  title: Локализация: расширение переводов
+  task_ref: PLAN-SF-027
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-022
-  title: PWA базовый (manifest/offline cache)
-  task_ref: TASK-3034
+  id: PLAN-SF-028
+  title: Lighthouse оптимизация
+  task_ref: PLAN-SF-028
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-023
-  title: Мониторинг фронта (web-vitals, Sentry stub)
-  task_ref: TASK-3035
+  id: PLAN-SF-029
+  title: E2E расширение: account/оплата happy-path
+  task_ref: PLAN-SF-029
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-024
-  title: E2E: оплатный флоу
-  task_ref: TASK-3036
+  id: PLAN-SF-030
+  title: Storybook/документация UI компонентов
+  task_ref: PLAN-SF-030
   depends_on: []
   produces: []
   acceptance: []
