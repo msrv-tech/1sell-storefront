@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
+import { useRouter } from "next/router";
 
 export default function CheckoutPage() {
+  const router = useRouter();
   const [itemsJson, setItemsJson] = useState('[{"sku":"demo","qty":1}]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [redirectToken, setRedirectToken] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,6 +66,24 @@ export default function CheckoutPage() {
     }
   }
 
+  async function redirectToProvider(e: React.MouseEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const base = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+      const res = await fetch('/api/payments/provider/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1000, return_url: base + '/checkout' }) });
+      if (!res.ok) throw new Error('provider create failed');
+      const json = await res.json();
+      setRedirectToken(json.token);
+      await router.push(json.redirect_url);
+    } catch (err: any) {
+      setError(String(err?.message || err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
@@ -80,6 +101,9 @@ export default function CheckoutPage() {
           </button>
           <button type="button" onClick={confirm} disabled={loading || !paymentIntent}>
             Подтвердить оплату
+          </button>
+          <button type="button" onClick={redirectToProvider} disabled={loading}>
+            Оплата через провайдера
           </button>
           <button type="submit" disabled={loading} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}

@@ -9,6 +9,19 @@ TASKS_DIR = ROOT / "docs" / "tasks"
 
 STEP_RE = re.compile(r"```yaml\s*(.*?)```", re.S)
 
+def _sanitize_yaml_block(block: str) -> str:
+    """Quote title values that contain colon to avoid YAML parse errors."""
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("title:"):
+            key, _, value = line.partition(":")
+            val = value.strip()
+            if val and not (val.startswith('"') or val.startswith("'")):
+                # wrap value in double quotes
+                lines[i] = f"{key}: \"{val}\""
+    return "\n".join(lines)
+
 def load_steps() -> List[Dict]:
     txt = PLAN.read_text(encoding="utf-8")
     blocks = STEP_RE.findall(txt)
@@ -16,7 +29,7 @@ def load_steps() -> List[Dict]:
     import yaml
 
     for b in blocks:
-        data = yaml.safe_load(b)
+        data = yaml.safe_load(_sanitize_yaml_block(b))
         if isinstance(data, dict) and "step" in data:
             steps.append(data["step"])
     if not steps:
