@@ -15,6 +15,13 @@ export default function CheckoutPage() {
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [redirectToken, setRedirectToken] = useState<string | null>(null);
   const [isPaid, setIsPaid] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [line1, setLine1] = useState("");
+  const [city, setCity] = useState("");
+  const [zip, setZip] = useState("");
+  const [country, setCountry] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -33,7 +40,11 @@ export default function CheckoutPage() {
     }
     setLoading(true);
     try {
-      const order = await createOrder({ items });
+      const order = await createOrder({
+        items,
+        contact: { name, email, phone },
+        shipping_address: { line1, city, zip, country },
+      } as any);
       setResult(order);
     } catch (err: any) {
       setError(String(err?.message || err));
@@ -123,6 +134,30 @@ export default function CheckoutPage() {
           <button onClick={clear} style={{ marginLeft: 8 }}>Очистить корзину</button>
         )}
       </div>
+      <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+        <div>
+          <label style={{ display: 'block', fontWeight: 600 }}>Имя</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: 8 }} />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontWeight: 600 }}>Email</label>
+          <input value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 8, borderColor: email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? '#b00' : undefined }} />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontWeight: 600 }}>Телефон</label>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} style={{ width: '100%', padding: 8 }} />
+        </div>
+        <div />
+        <div style={{ gridColumn: '1 / span 2' }}>
+          <label style={{ display: 'block', fontWeight: 600 }}>Адрес</label>
+          <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6 }} />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8 }} />
+            <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8 }} />
+          </div>
+          <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} />
+        </div>
+      </section>
       <form onSubmit={submit}>
         <label htmlFor="items-json" style={{ display: "block", marginBottom: 8 }}>Items (JSON)</label>
         <textarea id="items-json"
