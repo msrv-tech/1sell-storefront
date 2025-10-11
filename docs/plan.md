@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-037
-  title: Корзина: хранение/пересчёт/валидации
-  task_ref: PLAN-SF-037
+  id: PLAN-SF-044
+  title: Каталог: сортировка и расширенные фильтры
+  task_ref: PLAN-SF-044
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-038
-  title: Checkout: форма адрес/контакты + POST /orders
-  task_ref: PLAN-SF-038
+  id: PLAN-SF-045
+  title: Продуктовая карточка: офферы, цены, добавление в корзину
+  task_ref: PLAN-SF-045
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-039
-  title: Экран подтверждения заказа (OrderPlaced)
-  task_ref: PLAN-SF-039
+  id: PLAN-SF-046
+  title: Checkout UX: ошибки/валидации/редиректы
+  task_ref: PLAN-SF-046
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-040
-  title: Оплата (эмулятор): создание платежа и статусы
-  task_ref: PLAN-SF-040
+  id: PLAN-SF-047
+  title: Account: отмена заказа (mock) и повтор заказа
+  task_ref: PLAN-SF-047
   depends_on: []
   produces: []
   acceptance: []
@@ -44,9 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-041
-  title: Auth guard/redirects + хранение токена, logout
-  task_ref: PLAN-SF-041
+  id: PLAN-SF-048
+  title: Клиент API: retry/backoff и трейсинг
+  task_ref: PLAN-SF-048
   depends_on: []
   produces: []
   acceptance: []
@@ -54,9 +54,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-042
-  title: Account: история и детали заказа
-  task_ref: PLAN-SF-042
+  id: PLAN-SF-049
+  title: E2E: add-to-cart → checkout → order placed
+  task_ref: PLAN-SF-049
   depends_on: []
   produces: []
   acceptance: []
@@ -64,9 +64,19 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-043
-  title: API клиент: обработка 401/429 и общие заголовки
-  task_ref: PLAN-SF-043
+  id: PLAN-SF-050
+  title: UI polishing: базовая типографика и компоненты
+  task_ref: PLAN-SF-050
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-051
+  title: Страница корзины: нормальный список товаров
+  task_ref: PLAN-SF-051
   depends_on: []
   produces: []
   acceptance: []
