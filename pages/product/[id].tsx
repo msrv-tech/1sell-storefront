@@ -54,6 +54,11 @@ export default function ProductPage() {
           <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee" }}>
             <div>SKU: {o.sku || "—"}</div>
             <div>{t("price")}: {o.price != null ? o.price : "—"} {o.currency || ""}</div>
+            {product && (
+              <button onClick={() => { add({ productId: o.sku || (product.id || product.external_id || ""), title: product.title, price: o.price || 0, qty: 1 }); show({ type: "success", text: "Добавлено в корзину" }); }}>
+                {t("add_to_cart")}
+              </button>
+            )}
           </li>
         ))}
       </ul>

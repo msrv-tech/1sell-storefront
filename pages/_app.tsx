@@ -71,7 +71,7 @@ function TopNav() {
       <a href="/" style={{ textDecoration: 'none', color: 'inherit', fontWeight: 600 }}>1sell</a>
       <nav style={{ display: 'flex', gap: 12 }}>
         <a href="/account" style={{ textDecoration: 'none' }}>{email ? email : 'Войти'}</a>
-        <a href="/checkout" style={{ textDecoration: 'none' }}>Корзина ({cart.items.length})</a>
+        <a href="/checkout" style={{ textDecoration: 'none' }}>Корзина ({cart.items.length}{cart.total ? `, ${cart.total}` : ''})</a>
       </nav>
     </header>
   );

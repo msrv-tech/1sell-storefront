@@ -3,7 +3,7 @@ import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./
 
 type CartContextValue = {
   cart: Cart;
-  add: (p: { productId: string; title: string; qty?: number }) => void;
+  add: (p: { productId: string; title: string; qty?: number; price?: number }) => void;
   remove: (productId: string) => void;
   update: (productId: string, qty: number) => void;
   clear: () => void;
@@ -18,7 +18,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<CartContextValue>(() => ({
     cart,
-    add: ({ productId, title, qty = 1 }) => setCart((c) => addToCart(c, { productId, title, qty })),
+    add: ({ productId, title, qty = 1, price }) => setCart((c) => addToCart(c, { productId, title, qty, price })),
     remove: (productId) => setCart((c) => removeFromCart(c, productId)),
     update: (productId, qty) => setCart((c) => setQty(c, productId, qty)),
     clear: () => setCart({ items: [] }),

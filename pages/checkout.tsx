@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
+import { useCart } from "../lib/cart_context";
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { cart, clear } = useCart();
   const [itemsJson, setItemsJson] = useState('[{"sku":"demo","qty":1}]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,17 +101,28 @@ export default function CheckoutPage() {
 
   function fillFromCart() {
     try {
-      const raw = localStorage.getItem('sf_cart_v1');
-      if (!raw) return;
-      const cart = JSON.parse(raw);
       const items = (cart?.items || []).map((i: any) => ({ sku: i.productId, qty: i.qty }));
-      setItemsJson(JSON.stringify(items));
+      if (items.length > 0) {
+        setItemsJson(JSON.stringify(items));
+      } else {
+        const raw = localStorage.getItem('sf_cart_v1');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const lsItems = (parsed?.items || []).map((i: any) => ({ sku: i.productId, qty: i.qty }));
+        setItemsJson(JSON.stringify(lsItems));
+      }
     } catch {}
   }
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
+      <div style={{ marginBottom: 8, color: '#555' }}>
+        Товаров: {cart.items.length}{cart.total != null ? `, сумма: ${cart.total}` : ''}
+        {cart.items.length > 0 && (
+          <button onClick={clear} style={{ marginLeft: 8 }}>Очистить корзину</button>
+        )}
+      </div>
       <form onSubmit={submit}>
         <label htmlFor="items-json" style={{ display: "block", marginBottom: 8 }}>Items (JSON)</label>
         <textarea id="items-json"
