@@ -1,14 +1,28 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-export default function handler(req: NextApiRequest, res: NextApiResponse) {
+// Proxy to Core API: POST /payments/confirm
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method Not Allowed" });
   }
   res.setHeader("Cache-Control", "no-store");
-  const { payment_intent } = req.body || {};
-  if (!payment_intent) return res.status(400).json({ error: "payment_intent required" });
-  return res.status(200).json({ payment_intent, status: "succeeded" });
+  try {
+    const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+    const coreBase = base.endsWith("/") ? base : base + "/";
+    const url = new URL("payments/confirm", coreBase);
+    const upstream = await fetch(url.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(req.body || {}),
+    });
+    const text = await upstream.text();
+    res.status(upstream.status);
+    res.setHeader("content-type", upstream.headers.get("content-type") || "application/json");
+    res.send(text);
+  } catch (e: any) {
+    res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });
+  }
 }
 
 
