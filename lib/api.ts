@@ -1,6 +1,6 @@
 import { z } from "zod";
 import fetch from "cross-fetch";
-import { getSession } from './session'
+import { getSession, setSession } from './session'
 
 export const productSchema = z.object({
   id: z.string().optional(),
@@ -63,10 +63,10 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") url.searchParams.set(k, v);
   }
-  const headers: Record<string, string> = { accept: 'application/json' }
+  const headers: Record<string, string> = { accept: 'application/json', 'x-requested-with': 'storefront' }
   const s = getSession()
   if (s?.token) headers['authorization'] = `Bearer ${s.token}`
-  const res = await fetch(url.toString(), { headers });
+  const res = await fetchWithHandling(url.toString(), { headers });
   if (!res.ok) {
     throw new Error(`Request failed ${res.status}`);
   }
@@ -109,10 +109,10 @@ async function postJson<TRequest extends Record<string, unknown>, TResponse>(pat
   const isBrowser = typeof window !== "undefined";
   const serverPath = path.replace(/^\//, "");
   const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(serverPath, BASE_URL);
-  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" }
+  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json", 'x-requested-with': 'storefront' }
   const s = getSession()
   if (s?.token) headers['authorization'] = `Bearer ${s.token}`
-  const res = await fetch(url.toString(), {
+  const res = await fetchWithHandling(url.toString(), {
     method: "POST",
     headers,
     body: JSON.stringify(body),
@@ -139,7 +139,10 @@ export async function listOrdersDelta(params: { updated_since?: string; status?:
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") url.searchParams.set(k, String(v));
   }
-  const res = await fetch(url.toString(), { headers: { accept: "application/json" } });
+  const headers: Record<string, string> = { accept: 'application/json', 'x-requested-with': 'storefront' }
+  const s = getSession()
+  if (s?.token) headers['authorization'] = `Bearer ${s.token}`
+  const res = await fetchWithHandling(url.toString(), { headers });
   if (!res.ok) throw new Error(`Request failed ${res.status}`);
   const nextUpdated = res.headers.get("x-next-updated-since");
   const data = (await res.json()) as unknown;
@@ -157,3 +160,21 @@ export async function confirmPayment(payment_intent: string): Promise<{ payment_
 }
 
 
+async function fetchWithHandling(input: RequestInfo, init?: RequestInit): Promise<Response> {
+  const maxRetries = 3;
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(input, init);
+    if (res.status === 401) {
+      setSession(null);
+      if (typeof window !== 'undefined') window.location.assign('/account');
+      return res;
+    }
+    if (res.status !== 429) return res;
+    attempt += 1;
+    if (attempt > maxRetries) return res;
+    const retryAfter = parseInt(res.headers.get('retry-after') || '0', 10);
+    const delayMs = (retryAfter > 0 ? retryAfter : Math.min(2 ** attempt, 10)) * 1000;
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+}
