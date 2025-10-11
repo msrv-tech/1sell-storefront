@@ -4,6 +4,7 @@ import { listOrdersDelta, Order } from "../lib/api";
 import type { Address, PaymentMethod } from "../lib/account_store";
 import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
+import useSWR from 'swr'
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
@@ -20,6 +21,11 @@ export default function AccountPage() {
   const { show } = useToast();
   const [tracking, setTracking] = useState(false);
   const [tracker] = useState(() => createOrdersTracker(4000));
+  const { data: lastOrder } = useSWR(session ? '/api/orders/last' : null, async () => {
+    const r = await fetch('/api/orders?limit=1');
+    const arr = await r.json();
+    return Array.isArray(arr) ? arr[0] : null;
+  })
 
   useEffect(() => { setSess(getSession()); }, []);
   // OAuth callback via URL param
@@ -142,7 +148,7 @@ export default function AccountPage() {
           <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
             {orders.map((o) => (
               <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
-                #{o.id} — {o.status} — {o.total}
+                <a href={`/orders/${o.id}`} style={{ textDecoration: 'none' }}>#{o.id}</a> — {o.status} — {o.total}
               </li>
             ))}
           </ul>
