@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
+import { getSession } from "../lib/session";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -22,6 +23,14 @@ export default function CheckoutPage() {
   const [city, setCity] = useState("");
   const [zip, setZip] = useState("");
   const [country, setCountry] = useState("");
+
+  // Auth guard: require logged-in session
+  useEffect(() => {
+    const s = getSession();
+    if (!s) {
+      router.replace('/account');
+    }
+  }, [router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

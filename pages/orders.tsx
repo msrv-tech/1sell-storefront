@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { listOrdersDelta, Order } from "../lib/api";
+import { getSession } from "../lib/session";
+import { useRouter } from "next/router";
 
 export default function OrdersDeltaPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [updatedSince, setUpdatedSince] = useState<string>("");
   const [loading, setLoading] = useState(false);
@@ -21,7 +24,14 @@ export default function OrdersDeltaPage() {
     }
   }
 
-  useEffect(() => { loadMore(); }, []);
+  useEffect(() => {
+    const s = getSession();
+    if (!s) {
+      router.replace('/account');
+      return;
+    }
+    void loadMore();
+  }, [router]);
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>

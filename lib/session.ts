@@ -1,4 +1,4 @@
-export type Session = { email: string } | null;
+export type Session = { email: string; token?: string } | null;
 const KEY = "sf_session_v1";
 
 export function getSession(): Session {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import fetch from "cross-fetch";
+import { getSession } from './session'
 
 export const productSchema = z.object({
   id: z.string().optional(),
@@ -62,7 +63,10 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") url.searchParams.set(k, v);
   }
-  const res = await fetch(url.toString(), { headers: { "accept": "application/json" } });
+  const headers: Record<string, string> = { accept: 'application/json' }
+  const s = getSession()
+  if (s?.token) headers['authorization'] = `Bearer ${s.token}`
+  const res = await fetch(url.toString(), { headers });
   if (!res.ok) {
     throw new Error(`Request failed ${res.status}`);
   }
@@ -105,9 +109,12 @@ async function postJson<TRequest extends Record<string, unknown>, TResponse>(pat
   const isBrowser = typeof window !== "undefined";
   const serverPath = path.replace(/^\//, "");
   const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(serverPath, BASE_URL);
+  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" }
+  const s = getSession()
+  if (s?.token) headers['authorization'] = `Bearer ${s.token}`
   const res = await fetch(url.toString(), {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers,
     body: JSON.stringify(body),
   });
   if (!res.ok) {
