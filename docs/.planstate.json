@@ -5,10 +5,9 @@
     "PLAN-SF-039",
     "PLAN-SF-040",
     "PLAN-SF-041",
-    "PLAN-SF-042"
-  ],
-  "in_progress": [
+    "PLAN-SF-042",
     "PLAN-SF-043"
   ],
+  "in_progress": [],
   "skipped": []
 }
