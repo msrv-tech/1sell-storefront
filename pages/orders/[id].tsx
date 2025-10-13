@@ -4,7 +4,10 @@ type Order = { id: string; status?: string; total?: number; items?: Array<{ sku?
 
 type Props = { order: Order | null }
 
+import { useCart } from '../../lib/cart_context'
+
 export default function OrderDetailsPage({ order }: Props) {
+  const { add } = useCart()
   if (!order) {
     return (
       <div style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
@@ -18,6 +21,19 @@ export default function OrderDetailsPage({ order }: Props) {
     <div style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
       <h1>Заказ #{order.id}</h1>
       <div style={{ marginBottom: 12, color: '#555' }}>Статус: {order.status || '—'}; Сумма: {order.total ?? '—'}</div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button onClick={async () => {
+          await fetch(`/api/orders/${order.id}/cancel`, { method: 'POST' })
+          window.location.reload()
+        }}>Отменить (mock)</button>
+        <button onClick={() => {
+          for (const it of order.items || []) {
+            const id = (it.sku || it.offer_id || '') as string
+            if (id) add({ productId: id, title: `SKU ${id}`, qty: it.qty || 1, price: it.price || 0 })
+          }
+          window.location.assign('/checkout')
+        }}>Повторить заказ</button>
+      </div>
       <h2 style={{ marginTop: 0 }}>Товары</h2>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(order.items || []).map((it, idx) => (
