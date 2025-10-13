@@ -1,5 +1,6 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
+import { useState } from "react";
 import useSWR from "swr";
 import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
 import { useCart } from "../../lib/cart_context";
@@ -20,6 +21,10 @@ export default function ProductPage() {
   const { show } = useToast();
   const { t } = useI18n();
   const { data: offers } = useSWR<Offer[]>(product ? `offers:${id}` : null, () => fetchOffers(id));
+  const [selectedSku, setSelectedSku] = useState<string>("");
+  const [qty, setQty] = useState<number>(1);
+  const selected = (offers || []).find((o) => (o.sku || "") === selectedSku) || (offers && offers[0]);
+  const selectedPrice = selected?.price ?? 0;
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
@@ -41,24 +46,31 @@ export default function ProductPage() {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0 }}>{t("offers")}</h2>
         {product && (
-          <button onClick={() => { add({ productId: product.id || product.external_id || "", title: product.title }); show({ type: "success", text: "Добавлено в корзину" }); }}>
-            {t("add_to_cart")}
-          </button>
+          <>
+            <label>Кол-во:</label>
+            <input type="number" value={qty} min={1} onChange={(e) => setQty(Math.max(1, parseInt(e.target.value || '1', 10)))} style={{ width: 80 }} />
+            <button
+              disabled={!selected}
+              onClick={() => {
+                const sku = selected?.sku || product.id || product.external_id || "";
+                add({ productId: sku, title: product.title, price: selected?.price || 0, qty });
+                show({ type: "success", text: "Добавлено в корзину" });
+              }}
+            >
+              {t("add_to_cart")}{selected ? ` — ${selectedPrice * qty}` : ""}
+            </button>
+          </>
         )}
       </div>
       <ul style={{ listStyle: "none", padding: 0 }}>
         {(offers || []).map((o, idx) => (
-          <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee" }}>
+          <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee", display: 'flex', gap: 12, alignItems: 'center' }}>
+            <input type="radio" name="offer" checked={(o.sku || "") === (selectedSku || offers?.[0]?.sku)} onChange={() => setSelectedSku(o.sku || "")} />
             <div>SKU: {o.sku || "—"}</div>
             <div>{t("price")}: {o.price != null ? o.price : "—"} {o.currency || ""}</div>
-            {product && (
-              <button onClick={() => { add({ productId: o.sku || (product.id || product.external_id || ""), title: product.title, price: o.price || 0, qty: 1 }); show({ type: "success", text: "Добавлено в корзину" }); }}>
-                {t("add_to_cart")}
-              </button>
-            )}
           </li>
         ))}
       </ul>
