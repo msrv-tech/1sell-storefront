@@ -14,6 +14,10 @@ const fetcher = async (key: string) => {
     q: url.searchParams.get("q") || undefined,
     page: parseInt(url.searchParams.get("page") || "1", 10) || 1,
     pageSize: parseInt(url.searchParams.get("pageSize") || "12", 10) || 12,
+    sort: url.searchParams.get('sort') || undefined,
+    brand: url.searchParams.get('brand') || undefined,
+    price_min: url.searchParams.get('price_min') || undefined,
+    price_max: url.searchParams.get('price_max') || undefined,
   });
 };
 
@@ -22,6 +26,10 @@ export default function HomePage() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
+  const [sort, setSort] = useState("");
+  const [brand, setBrand] = useState("");
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
 
   // Sync state with URL params
   useEffect(() => {
@@ -30,10 +38,18 @@ export default function HomePage() {
     const cat = usp.get("category") || "";
     const p = parseInt(usp.get("page") || "1", 10) || 1;
     const ps = parseInt(usp.get("pageSize") || "12", 10) || 12;
+    const srt = usp.get('sort') || '';
+    const br = usp.get('brand') || '';
+    const pmin = usp.get('price_min') || '';
+    const pmax = usp.get('price_max') || '';
     setQ(qp);
     setCategory(cat);
     setPage(p);
     setPageSize(ps);
+    setSort(srt);
+    setBrand(br);
+    setPriceMin(pmin);
+    setPriceMax(pmax);
   }, []);
   const key = useMemo(() => {
     const url = new URL("/catalog", "http://local");
@@ -41,8 +57,12 @@ export default function HomePage() {
     if (q) url.searchParams.set("q", q);
     url.searchParams.set("page", String(page));
     url.searchParams.set("pageSize", String(pageSize));
+    if (sort) url.searchParams.set('sort', sort);
+    if (brand) url.searchParams.set('brand', brand);
+    if (priceMin) url.searchParams.set('price_min', priceMin);
+    if (priceMax) url.searchParams.set('price_max', priceMax);
     return url.toString();
-  }, [category, q, page, pageSize]);
+  }, [category, q, page, pageSize, sort, brand, priceMin, priceMax]);
 
   const { data, error, isLoading } = useSWR<Product[]>(key, fetcher);
   const { show } = useToast();
@@ -65,11 +85,15 @@ export default function HomePage() {
     if (category) usp.set("category", category);
     usp.set("page", String(page));
     usp.set("pageSize", String(pageSize));
+    if (sort) usp.set('sort', sort);
+    if (brand) usp.set('brand', brand);
+    if (priceMin) usp.set('price_min', priceMin);
+    if (priceMax) usp.set('price_max', priceMax);
     const next = `${window.location.pathname}?${usp.toString()}`;
     window.history.replaceState(null, "", next);
   }
 
-  useEffect(() => { applyFilters(); }, [q, category, page, pageSize]);
+  useEffect(() => { applyFilters(); }, [q, category, page, pageSize, sort, brand, priceMin, priceMax]);
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: 16 }}>
@@ -96,6 +120,18 @@ export default function HomePage() {
           onChange={(e) => setCategory(e.target.value)}
           style={{ width: 200, padding: 8 }}
         />
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+        <label>Сортировка:</label>
+        <select value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="">—</option>
+          <option value="price_asc">Цена ↑</option>
+          <option value="price_desc">Цена ↓</option>
+          <option value="updated_desc">Новинки</option>
+        </select>
+        <input placeholder="Бренд" value={brand} onChange={(e) => setBrand(e.target.value)} />
+        <input placeholder="Цена от" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} style={{ width: 100 }} />
+        <input placeholder="до" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} style={{ width: 100 }} />
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
         <label>На странице:</label>

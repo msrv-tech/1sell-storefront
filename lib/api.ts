@@ -75,12 +75,16 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   return data as T;
 }
 
-export async function listCatalogProducts(params: { category?: string; q?: string; page?: number; pageSize?: number } = {}): Promise<Product[]> {
+export async function listCatalogProducts(params: { category?: string; q?: string; page?: number; pageSize?: number; sort?: string; brand?: string; price_min?: string; price_max?: string } = {}): Promise<Product[]> {
   const qp: Record<string, string | undefined> = {
     category: params.category,
     q: params.q,
     page: params.page != null ? String(params.page) : undefined,
     pageSize: params.pageSize != null ? String(params.pageSize) : undefined,
+    sort: params.sort,
+    brand: params.brand,
+    price_min: params.price_min,
+    price_max: params.price_max,
   };
   const data = await getJson<unknown>("/catalog/products", qp);
   // Accept either an array of products or an envelope { items: Product[] }
