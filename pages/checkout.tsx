@@ -58,15 +58,30 @@ export default function CheckoutPage() {
     }
     setLoading(true);
     try {
-      const order = await createOrder({
-        items,
-        contact: { name, email, phone },
-        shipping_address: { line1, city, zip, country },
-      } as any);
+      // Приводим к контракту Core API: id/status/channel/total/items[{offer_id, qty, price}]
+      const itemsNormalized = (items as any[]).map((it) => ({
+        offer_id: (it.offer_id || it.sku || '').toString(),
+        qty: Number(it.qty) || 1,
+        price: Number((it as any).price) || 0,
+      }))
+      const totalCalc = itemsNormalized.reduce((s, i) => s + i.price * i.qty, 0)
+      const orderPayload: any = {
+        id: `web-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+        status: 'new',
+        channel: 'web',
+        total: totalCalc,
+        items: itemsNormalized,
+      };
+      const order = await createOrder(orderPayload);
       setResult(order);
-      // Очистка корзины и редирект на экран подтверждения
+      // Очистка корзины и надёжный редирект на экран подтверждения
+      const target = `/order-placed?id=${encodeURIComponent((order as any)?.id || '')}&email=${encodeURIComponent(email)}`;
       clear();
-      await router.push(`/order-placed?id=${encodeURIComponent((order as any)?.id || '')}&email=${encodeURIComponent(email)}`);
+      try {
+        await router.push(target);
+      } catch {
+        if (typeof window !== 'undefined') window.location.assign(target);
+      }
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -133,14 +148,14 @@ export default function CheckoutPage() {
 
   function fillFromCart() {
     try {
-      const items = (cart?.items || []).map((i: any) => ({ sku: i.productId, qty: i.qty }));
+      const items = (cart?.items || []).map((i: any) => ({ offer_id: i.productId, qty: i.qty, price: i.price || 0 }));
       if (items.length > 0) {
         setItemsJson(JSON.stringify(items));
       } else {
         const raw = localStorage.getItem('sf_cart_v1');
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        const lsItems = (parsed?.items || []).map((i: any) => ({ sku: i.productId, qty: i.qty }));
+        const lsItems = (parsed?.items || []).map((i: any) => ({ offer_id: i.productId, qty: i.qty, price: i.price || 0 }));
         setItemsJson(JSON.stringify(lsItems));
       }
     } catch {}

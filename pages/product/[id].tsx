@@ -55,8 +55,8 @@ export default function ProductPage() {
             <button
               disabled={!selected}
               onClick={() => {
-                const sku = selected?.sku || product.id || product.external_id || "";
-                add({ productId: sku, title: product.title, price: selected?.price || 0, qty });
+                const offerId = (selected as any)?.id || selected?.sku || product.id || product.external_id || "";
+                add({ productId: offerId as string, title: product.title, price: selected?.price || 0, qty });
                 show({ type: "success", text: "Добавлено в корзину" });
               }}
             >

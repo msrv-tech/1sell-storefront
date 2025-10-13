@@ -7,7 +7,7 @@ services:
       - .:/app
       - playwright_cache:/root/.cache/ms-playwright
     environment:
-      - CONTRACTS_TAG=contracts-v0.1.5
+      - CONTRACTS_TAG=contracts-v0.1.6
       - NODE_ENV=development
       - CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1
       - NEXT_PUBLIC_CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1

@@ -2,35 +2,45 @@ import { z } from "zod";
 import fetch from "cross-fetch";
 import { getSession, setSession } from './session'
 
-export const productSchema = z.object({
-  id: z.string().optional(),
-  external_id: z.string().optional(),
-  title: z.string(),
-  description: z.string().optional(),
-  brand: z.string().optional(),
-  category: z.string().optional(),
-  images: z.array(z.string().url()).optional(),
-  attributes: z.record(z.any()).optional(),
-  updated_at: z.string().datetime().optional(),
-});
+export const productSchema = z
+  .object({
+    id: z.string().optional(),
+    external_id: z.string().optional(),
+    title: z.string(),
+    description: z.string().optional(),
+    brand: z.string().optional(),
+    category: z.string().optional(),
+    // Будем терпимее к значениям изображений (относительные пути/невалидные URL)
+    images: z.array(z.string()).optional(),
+    attributes: z.record(z.any()).optional(),
+    // Бэкенд иногда присылает null — допускаем
+    updated_at: z.string().optional().nullable(),
+  })
+  .passthrough();
 
 export type Product = z.infer<typeof productSchema>;
 
-export const orderSchema = z.object({
-  id: z.string(),
-  status: z.string(),
-  total: z.number(),
-});
+// Backend может возвращать только { id } на успешное создание заказа.
+// Разрешаем дополнительные поля, но делаем status/total необязательными.
+export const orderSchema = z
+  .object({
+    id: z.string(),
+    status: z.string().optional(),
+    total: z.number().optional(),
+  })
+  .passthrough();
 
 export type Order = z.infer<typeof orderSchema>;
 
-export const offerSchema = z.object({
-  id: z.string().optional(),
-  product_id: z.string().optional(),
-  sku: z.string().optional(),
-  price: z.number().optional(),
-  currency: z.string().optional(),
-});
+export const offerSchema = z
+  .object({
+    id: z.string().optional(),
+    product_id: z.string().optional(),
+    sku: z.string().optional(),
+    price: z.coerce.number().optional(),
+    currency: z.string().optional(),
+  })
+  .passthrough();
 
 export type Offer = z.infer<typeof offerSchema>;
 
@@ -87,19 +97,55 @@ export async function listCatalogProducts(params: { category?: string; q?: strin
     price_max: params.price_max,
   };
   const data = await getJson<unknown>("/catalog/products", qp);
-  // Accept either an array of products or an envelope { items: Product[] }
-  const directArray = z.array(productSchema).safeParse(data);
-  if (directArray.success) return directArray.data;
-  const maybeEnvelope = z
-    .object({ items: z.array(productSchema) })
-    .passthrough()
-    .safeParse(data);
-  if (maybeEnvelope.success) return maybeEnvelope.data.items;
-  if (process.env.NODE_ENV !== "production") {
-    // eslint-disable-next-line no-console
-    console.error("Invalid products payload", data);
+
+  // Универсальный извлекатель массива из разных обёрток
+  const extractArray = (raw: unknown): unknown[] | null => {
+    if (Array.isArray(raw)) return raw as unknown[];
+    if (raw && typeof raw === 'object') {
+      const any = raw as Record<string, unknown>;
+      const candidate = any.items || any.results || any.data || (any as any).products;
+      if (Array.isArray(candidate)) return candidate as unknown[];
+    }
+    return null;
+  };
+
+  const rawArray = extractArray(data);
+  if (!rawArray) {
+    if (process.env.NODE_ENV !== "production") {
+      // eslint-disable-next-line no-console
+      console.warn("Catalog payload is not an array or known envelope", data);
+    }
+    return [];
   }
-  throw new Error("Invalid Product[] payload");
+
+  // Терпимый парсинг каждого элемента; фильтруем валидные, коэрцим минимальные поля
+  const parsed: Product[] = [];
+  for (const item of rawArray) {
+    const sp = productSchema.safeParse(item);
+    if (sp.success) {
+      parsed.push(sp.data);
+      continue;
+    }
+    if (item && typeof item === 'object') {
+      const o = item as Record<string, unknown>;
+      const title = typeof o.title === 'string' ? o.title : undefined;
+      if (title) {
+        const idVal = o.id;
+        const extVal = o.external_id;
+        parsed.push({
+          id: typeof idVal === 'string' ? idVal : idVal != null ? String(idVal) : undefined,
+          external_id: typeof extVal === 'string' ? extVal : undefined,
+          title,
+        } as Product);
+      }
+    }
+  }
+
+  if (parsed.length === 0 && process.env.NODE_ENV !== 'production') {
+    // eslint-disable-next-line no-console
+    console.warn('No valid products after tolerant parsing', data);
+  }
+  return parsed;
 }
 
 export async function listCatalogOffers(params: { product_id?: string } = {}): Promise<Offer[]> {

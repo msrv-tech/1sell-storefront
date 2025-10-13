@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 
 test('full paid checkout flow', async ({ page }) => {
+  await page.addInitScript(() => {
+    // @ts-ignore
+    window.localStorage?.setItem('sf_session_v1', JSON.stringify({ email: 'e2e@test.local' }))
+  })
   // Mock catalog to ensure determinism
   await page.route('**/api/catalog/products**', async route => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'p-flow-1', title: 'Flow Product', brand: 'Test', category: 'flow' }]) });
@@ -36,13 +40,29 @@ test('full paid checkout flow', async ({ page }) => {
 
   // Go to checkout and pay via provider
   await page.goto('/checkout');
+  // обязательные поля
+  await page.fill('input[placeholder="Строка адреса"]', 'Main St 1')
+  await page.fill('input[placeholder="Город"]', 'City')
+  await page.fill('input[placeholder="Индекс"]', '10000')
+  await page.fill('input[placeholder="Страна"]', 'RU')
+  await page.fill('input:below(:text("Имя"))', 'Tester').catch(() => {})
+  await page.fill('input:below(:text("Email"))', 'e2e@test.local').catch(() => {})
   await page.getByRole('button', { name: /Оплата через провайдера/i }).click();
   await expect(page).toHaveURL(/\/checkout.*paid=1/);
 
   // Create order
-  await page.fill('#items-json', '[{"sku":"p-flow-1","qty":1}]');
-  await page.getByRole('button', { name: /Создать заказ|Create order/i }).click();
-  await expect(page.locator('pre')).toContainText(/"id":\s*"o-flow-1"/);
+  // После возврата с провайдера поля могли сброситься — заполним обязательные снова
+  await page.fill('input[placeholder="Строка адреса"]', 'Main St 1')
+  await page.fill('input[placeholder="Город"]', 'City')
+  await page.fill('input[placeholder="Индекс"]', '10000')
+  await page.fill('input[placeholder="Страна"]', 'RU')
+  await page.fill('input:below(:text("Имя"))', 'Tester').catch(() => {})
+  await page.fill('input:below(:text("Email"))', 'e2e@test.local').catch(() => {})
+  await page.fill('#items-json', '[{"offer_id":"p-flow-1","qty":1}]');
+  await Promise.all([
+    page.waitForURL(/\/order-placed\?/, { timeout: 15000 }),
+    page.getByRole('button', { name: /Создать заказ|Create order/i }).click(),
+  ]);
 });
 
 

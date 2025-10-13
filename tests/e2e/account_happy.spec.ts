@@ -6,7 +6,7 @@ test('account happy-path: login, add address and payment method', async ({ page 
 
   // Login (email in local storage under the hood)
   await page.fill('#email-input', 'user@example.com')
-  await page.getByRole('button', { name: /Войти|Login/i }).click()
+  await page.getByRole('button', { name: /Продолжить|Continue/i }).click()
   await expect(page.getByText(/user@example.com/i)).toBeVisible()
 
   // Switch to Addresses tab and add address
