@@ -5,6 +5,7 @@ import { ToastProvider } from "../lib/toast";
 import { I18nProvider, useI18n } from "../lib/i18n";
 import Head from "next/head";
 import { initSentry, sendWebVital } from "../lib/monitoring";
+import "../styles/globals.css";
 
 export default function App({ Component, pageProps }: AppProps) {
   initSentry();
