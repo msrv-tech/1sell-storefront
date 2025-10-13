@@ -23,6 +23,7 @@ export default function CheckoutPage() {
   const [city, setCity] = useState("");
   const [zip, setZip] = useState("");
   const [country, setCountry] = useState("");
+  const [submitted, setSubmitted] = useState(false);
 
   // Auth guard: require logged-in session
   useEffect(() => {
@@ -47,6 +48,14 @@ export default function CheckoutPage() {
       setItemsError(`Ошибка формата: ${err.message}`);
       return;
     }
+    setSubmitted(true);
+    const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+    const addressValid = !!(line1 && city && zip && country);
+    const nameValid = name.trim().length >= 2;
+    if (!emailValid || !addressValid || !nameValid) {
+      setError("Заполните обязательные поля формы");
+      return;
+    }
     setLoading(true);
     try {
       const order = await createOrder({
@@ -55,6 +64,9 @@ export default function CheckoutPage() {
         shipping_address: { line1, city, zip, country },
       } as any);
       setResult(order);
+      // Очистка корзины и редирект на экран подтверждения
+      clear();
+      await router.push(`/order-placed?id=${encodeURIComponent((order as any)?.id || '')}&email=${encodeURIComponent(email)}`);
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -146,11 +158,13 @@ export default function CheckoutPage() {
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Имя</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: 8 }} />
+          <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: 8, borderColor: submitted && name.trim().length < 2 ? '#b00' : undefined }} />
+          {submitted && name.trim().length < 2 && <div style={{ color: '#b00' }}>Укажите имя</div>}
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Email</label>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 8, borderColor: email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? '#b00' : undefined }} />
+          <input value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 8, borderColor: (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? '#b00' : undefined }} />
+          {(submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && <div style={{ color: '#b00' }}>Некорректный email</div>}
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Телефон</label>
@@ -159,12 +173,12 @@ export default function CheckoutPage() {
         <div />
         <div style={{ gridColumn: '1 / span 2' }}>
           <label style={{ display: 'block', fontWeight: 600 }}>Адрес</label>
-          <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6 }} />
+          <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6, borderColor: submitted && !line1 ? '#b00' : undefined }} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8 }} />
-            <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8 }} />
+            <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8, borderColor: submitted && !city ? '#b00' : undefined }} />
+            <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8, borderColor: submitted && !zip ? '#b00' : undefined }} />
           </div>
-          <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6 }} />
+          <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6, borderColor: submitted && !country ? '#b00' : undefined }} />
         </div>
       </section>
       <form onSubmit={submit}>
