@@ -1,46 +1,57 @@
-import { useState } from "react";
 import { useCart } from "../lib/cart_context";
-import { createOrder } from "../lib/api";
+import { Container } from "../components/Container";
+import { Button } from "../components/Button";
+import Head from "next/head";
+import { useMemo } from "react";
 
 export default function CartPage() {
   const { cart, update, remove, clear } = useCart();
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const total = cart.items.reduce((s, i) => s + i.qty * 1, 0);
-
-  async function checkout() {
-    setLoading(true);
-    setMessage(null);
-    try {
-      const order = await createOrder({ items: cart.items.map((i) => ({ sku: i.productId, qty: i.qty })) as any });
-      setMessage(`Заказ создан: ${order.id}`);
-      clear();
-    } catch (e: any) {
-      setMessage(`Ошибка: ${String(e?.message || e)}`);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const items = cart.items;
+  const total = useMemo(() => cart.total ?? items.reduce((s, i) => s + (i.price || 0) * i.qty, 0), [cart, items]);
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto", padding: 16 }}>
+    <Container>
+      <Head>
+        <title>Корзина — 1sell</title>
+        <meta name="description" content="Содержимое вашей корзины" />
+        <link rel="canonical" href="/cart" />
+      </Head>
       <h1>Корзина</h1>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {cart.items.map((i) => (
-          <li key={i.productId} style={{ display: "flex", gap: 8, alignItems: "center", padding: 8, borderBottom: "1px solid #eee" }}>
-            <div style={{ flex: 1 }}>{i.title}</div>
-            <input type="number" min={1} value={i.qty} onChange={(e) => update(i.productId, Math.max(1, parseInt(e.target.value, 10) || 1))} style={{ width: 80 }} />
-            <button onClick={() => remove(i.productId)}>Удалить</button>
-          </li>
-        ))}
-      </ul>
-      <div style={{ marginTop: 12 }}>Итого позиций: {total}</div>
-      <button onClick={checkout} disabled={loading || cart.items.length === 0} style={{ marginTop: 12 }}>
-        {loading ? "Оформление..." : "Оформить заказ"}
-      </button>
-      {message && <p style={{ marginTop: 12 }}>{message}</p>}
-    </div>
+      {items.length === 0 ? (
+        <p>Корзина пуста</p>
+      ) : (
+        <div className="sf-card" style={{ display: "grid", gap: 12 }}>
+          {items.map((i) => (
+            <div key={i.productId} style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: 8, alignItems: "center" }}>
+              <div>
+                <div style={{ fontWeight: 600 }}>{i.title}</div>
+                {typeof i.price === "number" ? <small>{i.price} ₽ за шт.</small> : null}
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={i.qty}
+                onChange={(e) => update(i.productId, Math.max(1, Math.min(999, parseInt(e.target.value || "1", 10))))}
+                aria-label={`Количество для ${i.title}`}
+                style={{ width: 72 }}
+              />
+              <div style={{ textAlign: "right", minWidth: 100 }}>
+                {typeof i.price === "number" ? (i.price * i.qty).toFixed(2) : "—"} ₽
+              </div>
+              <Button onClick={() => remove(i.productId)}>Удалить</Button>
+            </div>
+          ))}
+          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e5e7eb", paddingTop: 12 }}>
+            <div style={{ fontWeight: 600 }}>Итого</div>
+            <div style={{ fontWeight: 700 }}>{total.toFixed(2)} ₽</div>
+          </div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <Button onClick={() => clear()}>Очистить</Button>
+            <a href="/checkout" className="sf-button sf-button--primary" aria-label="Перейти к оформлению">Оформить заказ</a>
+          </div>
+        </div>
+      )}
+    </Container>
   );
 }
-
-

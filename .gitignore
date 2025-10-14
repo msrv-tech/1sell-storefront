@@ -1,4 +1,5 @@
 # Artifacts
+.artifacts/
 contracts.tar.gz
 contracts/
 

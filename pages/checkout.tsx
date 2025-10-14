@@ -24,6 +24,7 @@ export default function CheckoutPage() {
   const [zip, setZip] = useState("");
   const [country, setCountry] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const hasItems = cart.items.length > 0;
 
   // Auth guard: require logged-in session
   useEffect(() => {
@@ -170,6 +171,22 @@ export default function CheckoutPage() {
           <button onClick={clear} style={{ marginLeft: 8 }}>Очистить корзину</button>
         )}
       </div>
+      {cart.items.length > 0 && (
+        <div className="sf-card" style={{ marginBottom: 12 }}>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
+            {cart.items.map((i) => (
+              <li key={i.productId} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 8, alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{i.title}</div>
+                  <small style={{ color: '#6b7280' }}>SKU: {i.productId}</small>
+                </div>
+                <div style={{ textAlign: 'right', minWidth: 80 }}>{typeof i.price === 'number' ? i.price.toFixed(2) : '—'} ₽</div>
+                <div style={{ textAlign: 'right', minWidth: 80 }}>x {i.qty}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Имя</label>
@@ -206,16 +223,16 @@ export default function CheckoutPage() {
         />
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
           <button type="button" onClick={fillFromCart} disabled={loading}>Из корзины</button>
-          <button type="button" onClick={createPayment} disabled={loading}>
+          <button type="button" onClick={createPayment} disabled={loading || !hasItems}>
             {paymentIntent ? "Платёж создан" : "Создать платёж"}
           </button>
           <button type="button" onClick={confirm} disabled={loading || !paymentIntent}>
             Подтвердить оплату
           </button>
-          <button type="button" onClick={redirectToProvider} disabled={loading}>
+          <button type="button" onClick={redirectToProvider} disabled={loading || !hasItems}>
             Оплата через провайдера
           </button>
-          <button type="submit" disabled={loading} style={{ padding: "8px 12px" }}>
+          <button type="submit" disabled={loading || !hasItems} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}
           </button>
         </div>

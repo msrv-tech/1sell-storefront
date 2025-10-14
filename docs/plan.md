@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-044
-  title: Каталог: сортировка и расширенные фильтры
-  task_ref: PLAN-SF-044
+  id: PLAN-SF-052
+  title: Интеграция с серверной корзиной: хранить только cart_id
+  task_ref: PLAN-SF-052
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-045
-  title: Продуктовая карточка: офферы, цены, добавление в корзину
-  task_ref: PLAN-SF-045
+  id: PLAN-SF-053
+  title: Cart UI: CRUD через API (/cart, /cart/items)
+  task_ref: PLAN-SF-053
   depends_on: []
   produces: []
   acceptance: []
@@ -24,9 +24,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-046
-  title: Checkout UX: ошибки/валидации/редиректы
-  task_ref: PLAN-SF-046
+  id: PLAN-SF-054
+  title: Логин/мердж корзины (guest → user)
+  task_ref: PLAN-SF-054
   depends_on: []
   produces: []
   acceptance: []
@@ -34,9 +34,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-047
-  title: Account: отмена заказа (mock) и повтор заказа
-  task_ref: PLAN-SF-047
+  id: PLAN-SF-055
+  title: Промокоды в UI корзины
+  task_ref: PLAN-SF-055
   depends_on: []
   produces: []
   acceptance: []
@@ -44,39 +44,9 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-048
-  title: Клиент API: retry/backoff и трейсинг
-  task_ref: PLAN-SF-048
-  depends_on: []
-  produces: []
-  acceptance: []
-```
-
-```yaml
-step:
-  id: PLAN-SF-049
-  title: E2E: add-to-cart → checkout → order placed
-  task_ref: PLAN-SF-049
-  depends_on: []
-  produces: []
-  acceptance: []
-```
-
-```yaml
-step:
-  id: PLAN-SF-050
-  title: UI polishing: базовая типографика и компоненты
-  task_ref: PLAN-SF-050
-  depends_on: []
-  produces: []
-  acceptance: []
-```
-
-```yaml
-step:
-  id: PLAN-SF-051
-  title: Страница корзины: нормальный список товаров
-  task_ref: PLAN-SF-051
+  id: PLAN-SF-056
+  title: E2E: add-to-cart → checkout с серверной корзиной
+  task_ref: PLAN-SF-056
   depends_on: []
   produces: []
   acceptance: []
