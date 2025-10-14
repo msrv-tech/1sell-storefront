@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./cart";
+import { ensureCartId } from "./cart_server";
 
 type CartContextValue = {
   cart: Cart;
@@ -14,6 +15,7 @@ const Ctx = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Cart>({ items: [] });
   useEffect(() => { setCart(readCart()); }, []);
+  useEffect(() => { void ensureCartId(); }, []);
   useEffect(() => { writeCart(cart); }, [cart]);
 
   const value = useMemo<CartContextValue>(() => ({
