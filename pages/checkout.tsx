@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
@@ -25,14 +25,17 @@ export default function CheckoutPage() {
   const [country, setCountry] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const hasItems = cart.items.length > 0;
+  const itemsJsonNonEmpty = useMemo(() => {
+    try {
+      const arr = JSON.parse(itemsJson);
+      return Array.isArray(arr) && arr.length > 0;
+    } catch { return false }
+  }, [itemsJson]);
+  const canAct = hasItems || itemsJsonNonEmpty;
 
-  // Auth guard: require logged-in session
-  useEffect(() => {
-    const s = getSession();
-    if (!s) {
-      router.replace('/account');
-    }
-  }, [router]);
+  // Auth note: если нет сессии, не редиректим, но показываем подсказку
+  const [loggedIn, setLoggedIn] = useState<boolean>(false);
+  useEffect(() => { try { setLoggedIn(!!getSession()); } catch { setLoggedIn(false); } }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,6 +168,9 @@ export default function CheckoutPage() {
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
       <h1>Чекаут</h1>
+      {!loggedIn && (
+        <div style={{ marginBottom: 8, color: '#6b7280' }}>Вы не авторизованы. Можно оформить гостевой заказ; войдите для привязки к аккаунту.</div>
+      )}
       <div style={{ marginBottom: 8, color: '#555' }}>
         Товаров: {cart.items.length}{cart.total != null ? `, сумма: ${cart.total}` : ''}
         {cart.items.length > 0 && (
@@ -223,16 +229,16 @@ export default function CheckoutPage() {
         />
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
           <button type="button" onClick={fillFromCart} disabled={loading}>Из корзины</button>
-          <button type="button" onClick={createPayment} disabled={loading || !hasItems}>
+          <button type="button" onClick={createPayment} disabled={loading || !canAct}>
             {paymentIntent ? "Платёж создан" : "Создать платёж"}
           </button>
           <button type="button" onClick={confirm} disabled={loading || !paymentIntent}>
             Подтвердить оплату
           </button>
-          <button type="button" onClick={redirectToProvider} disabled={loading || !hasItems}>
+          <button type="button" onClick={redirectToProvider} disabled={loading || !canAct}>
             Оплата через провайдера
           </button>
-          <button type="submit" disabled={loading || !hasItems} style={{ padding: "8px 12px" }}>
+          <button type="submit" disabled={loading || !canAct} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}
           </button>
         </div>

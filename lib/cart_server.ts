@@ -32,4 +32,33 @@ export async function ensureCartId(): Promise<string> {
   return fallback;
 }
 
+export function getCartIdUnsafe(): string | null {
+  try { return typeof window !== 'undefined' ? window.localStorage.getItem('sf_cart_id') : null } catch { return null }
+}
+
+export type ServerCartItem = { productId: string; title?: string; qty: number; price?: number };
+
+export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
+  const cartId = getCartIdUnsafe() || (await ensureCartId());
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/items?cart_id=${encodeURIComponent(cartId)}`;
+  await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(item) }).catch(() => {});
+}
+
+export async function serverCartDeleteItem(productId: string): Promise<void> {
+  const cartId = getCartIdUnsafe() || (await ensureCartId());
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/items?cart_id=${encodeURIComponent(cartId)}&product_id=${encodeURIComponent(productId)}`;
+  await fetch(url, { method: 'DELETE' }).catch(() => {});
+}
+
+export async function serverCartLoad(): Promise<{ id: string; items: ServerCartItem[]; total: number } | null> {
+  const cartId = getCartIdUnsafe();
+  if (!cartId) return null;
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart?cart_id=${encodeURIComponent(cartId)}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return (await res.json()) as any;
+  } catch { return null }
+}
+
 
