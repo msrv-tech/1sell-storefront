@@ -1,7 +1,7 @@
 name: CI
 on: [push, pull_request]
 env:
-  CONTRACTS_TAG: contracts-v0.1.6
+  CONTRACTS_TAG: local
 jobs:
   test:
     runs-on: ubuntu-latest
