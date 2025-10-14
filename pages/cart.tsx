@@ -2,12 +2,16 @@ import { useCart } from "../lib/cart_context";
 import { Container } from "../components/Container";
 import { Button } from "../components/Button";
 import Head from "next/head";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { applyPromo } from "../lib/cart_server";
 
 export default function CartPage() {
   const { cart, update, remove, clear } = useCart();
   const items = cart.items;
   const total = useMemo(() => cart.total ?? items.reduce((s, i) => s + (i.price || 0) * i.qty, 0), [cart, items]);
+  const [promo, setPromo] = useState("");
+  const [discount, setDiscount] = useState<number>(0);
+  const finalTotal = Math.max(0, total - discount);
 
   return (
     <Container>
@@ -42,9 +46,14 @@ export default function CartPage() {
               <Button onClick={() => remove(i.productId)}>Удалить</Button>
             </div>
           ))}
+          <div style={{ display: "flex", gap: 8, alignItems: 'center' }}>
+            <input value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="Промокод" aria-label="Промокод" />
+            <Button onClick={async () => { try { const r = await applyPromo(promo); setDiscount(r.discount); } catch { setDiscount(0); } }}>Применить</Button>
+            {discount > 0 && <small style={{ color: '#16a34a' }}>Скидка: {discount.toFixed(2)} ₽</small>}
+          </div>
           <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e5e7eb", paddingTop: 12 }}>
             <div style={{ fontWeight: 600 }}>Итого</div>
-            <div style={{ fontWeight: 700 }}>{total.toFixed(2)} ₽</div>
+            <div style={{ fontWeight: 700 }}>{finalTotal.toFixed(2)} ₽</div>
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <Button onClick={() => clear()}>Очистить</Button>

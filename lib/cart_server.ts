@@ -68,4 +68,13 @@ export async function mergeCartWithUser(userEmail: string): Promise<void> {
   try { await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }); } catch {}
 }
 
+export async function applyPromo(code: string): Promise<{ code: string; discount: number }> {
+  const cartId = getCartIdUnsafe();
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/promo`;
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cart_id: cartId, code }) });
+  if (!res.ok) throw new Error('promo_failed');
+  const json = await res.json();
+  return { code: String(json?.code || code), discount: Number(json?.discount || 0) };
+}
+
 
