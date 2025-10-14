@@ -61,4 +61,11 @@ export async function serverCartLoad(): Promise<{ id: string; items: ServerCartI
   } catch { return null }
 }
 
+export async function mergeCartWithUser(userEmail: string): Promise<void> {
+  const cartId = getCartIdUnsafe();
+  const payload = { cart_id: cartId, user: userEmail };
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/merge`;
+  try { await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }); } catch {}
+}
+
 

@@ -5,6 +5,7 @@ import type { Address, PaymentMethod } from "../lib/account_store";
 import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
+import { mergeCartWithUser } from "../lib/cart_server";
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
@@ -38,6 +39,8 @@ export default function AccountPage() {
       setSession(s);
       setSess(s);
       show({ type: 'success', text: 'Вход через Google выполнен' });
+      // merge guest cart → user
+      mergeCartWithUser(oe).catch(() => {});
       usp.delete('oauth_email');
       const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;
       window.history.replaceState(null, '', url);
@@ -51,6 +54,7 @@ export default function AccountPage() {
     setSession(s);
     setSess(s);
     show({ type: 'success', text: 'Вход выполнен' });
+    mergeCartWithUser(email).catch(() => {});
   }
 
   function logout() {
