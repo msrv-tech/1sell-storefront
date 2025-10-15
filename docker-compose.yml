@@ -3,6 +3,8 @@ services:
   app:
     build: .
     working_dir: /app
+    ports:
+      - "3000:3000"
     volumes:
       - .:/app
       - playwright_cache:/root/.cache/ms-playwright
@@ -11,7 +13,7 @@ services:
       - NODE_ENV=development
       - CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1
       - NEXT_PUBLIC_CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1
-    command: sleep infinity
+    command: npm run dev
 
 volumes:
   playwright_cache:
