@@ -4,6 +4,68 @@ import fetch from "cross-fetch";
 
 const isBrowser = typeof window !== "undefined";
 
+// Хранение ETag для оптимистичной блокировки
+function getStoredETag(): string | null {
+  try {
+    return isBrowser ? window.localStorage.getItem('sf_cart_etag') : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeETag(etag: string | null): void {
+  try {
+    if (isBrowser) {
+      if (etag) {
+        window.localStorage.setItem('sf_cart_etag', etag);
+      } else {
+        window.localStorage.removeItem('sf_cart_etag');
+      }
+    }
+  } catch {}
+}
+
+// Типы ошибок для обработки
+export class CartError extends Error {
+  constructor(
+    message: string,
+    public code: 'unauthorized' | 'forbidden' | 'conflict' | 'validation' | 'unknown',
+    public status: number,
+    public details?: any
+  ) {
+    super(message);
+    this.name = 'CartError';
+  }
+}
+
+function handleCartError(status: number, body: any): CartError {
+  let code: CartError['code'] = 'unknown';
+  let message = 'Ошибка при работе с корзиной';
+
+  switch (status) {
+    case 401:
+      code = 'unauthorized';
+      message = 'Требуется авторизация';
+      break;
+    case 403:
+      code = 'forbidden';
+      message = 'Нет прав для выполнения операции';
+      break;
+    case 409:
+      code = 'conflict';
+      message = 'Корзина была изменена другим процессом. Обновите страницу';
+      break;
+    case 422:
+      code = 'validation';
+      message = body?.message || 'Некорректные данные';
+      break;
+    default:
+      message = body?.message || body?.error || 'Неизвестная ошибка';
+  }
+
+  return new CartError(message, code, status, body);
+}
+
 export async function ensureCartId(): Promise<string> {
   try {
     if (isBrowser) {
@@ -15,12 +77,26 @@ export async function ensureCartId(): Promise<string> {
   // Пытаемся создать корзину через наш прокси
   try {
     const url = isBrowser ? "/api/cart" : "http://localhost:3000/api/cart";
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" } });
+    const res = await fetch(url, { 
+      method: "POST", 
+      headers: { 
+        "content-type": "application/json",
+        "Idempotency-Key": `create_${Date.now()}_${Math.random().toString(36).slice(2)}`
+      } 
+    });
+    
     if (res.ok) {
       const json = (await res.json()) as any;
       const id: string | undefined = json?.id || json?.cart_id;
+      const etag = res.headers.get('etag');
+      
       if (id) {
-        try { if (isBrowser) window.localStorage.setItem("sf_cart_id", id); } catch {}
+        try { 
+          if (isBrowser) {
+            window.localStorage.setItem("sf_cart_id", id);
+            if (etag) storeETag(etag);
+          }
+        } catch {}
         return id;
       }
     }
@@ -41,40 +117,135 @@ export type ServerCartItem = { productId: string; title?: string; qty: number; p
 export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
   const cartId = getCartIdUnsafe() || (await ensureCartId());
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/items?cart_id=${encodeURIComponent(cartId)}`;
-  await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(item) }).catch(() => {});
+  
+  const etag = getStoredETag();
+  const headers: HeadersInit = {
+    'content-type': 'application/json',
+    'Idempotency-Key': `item_${item.productId}_${Date.now()}`
+  };
+
+  const body: any = {
+    offer_id: item.productId,
+    qty: item.qty,
+  };
+
+  if (etag) {
+    body.if_match = etag;
+  }
+
+  try {
+    const res = await fetch(url, { 
+      method: 'POST', 
+      headers, 
+      body: JSON.stringify(body) 
+    });
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw handleCartError(res.status, errorBody);
+    }
+
+    // Обновляем ETag после успешной операции
+    const newEtag = res.headers.get('etag');
+    if (newEtag) storeETag(newEtag);
+  } catch (e) {
+    if (e instanceof CartError) throw e;
+    throw new CartError('Ошибка сети при синхронизации корзины', 'unknown', 0);
+  }
 }
 
 export async function serverCartDeleteItem(productId: string): Promise<void> {
   const cartId = getCartIdUnsafe() || (await ensureCartId());
-  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/items?cart_id=${encodeURIComponent(cartId)}&product_id=${encodeURIComponent(productId)}`;
-  await fetch(url, { method: 'DELETE' }).catch(() => {});
+  // Используем новый endpoint с path параметром
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + 
+    `/api/cart/items/${encodeURIComponent(productId)}?cart_id=${encodeURIComponent(cartId)}`;
+  
+  try {
+    const res = await fetch(url, { method: 'DELETE' });
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw handleCartError(res.status, errorBody);
+    }
+
+    // Обновляем ETag после успешной операции
+    const newEtag = res.headers.get('etag');
+    if (newEtag) storeETag(newEtag);
+  } catch (e) {
+    if (e instanceof CartError) throw e;
+    throw new CartError('Ошибка сети при удалении из корзины', 'unknown', 0);
+  }
 }
 
 export async function serverCartLoad(): Promise<{ id: string; items: ServerCartItem[]; total: number } | null> {
   const cartId = getCartIdUnsafe();
   if (!cartId) return null;
+  
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart?cart_id=${encodeURIComponent(cartId)}`;
+  
   try {
     const res = await fetch(url);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 404) return null; // Корзина не найдена
+      const errorBody = await res.json().catch(() => ({}));
+      throw handleCartError(res.status, errorBody);
+    }
+
+    // Сохраняем ETag при загрузке
+    const etag = res.headers.get('etag');
+    if (etag) storeETag(etag);
+
     return (await res.json()) as any;
-  } catch { return null }
+  } catch (e) {
+    if (e instanceof CartError) throw e;
+    return null; // Игнорируем сетевые ошибки при загрузке
+  }
 }
 
 export async function mergeCartWithUser(userEmail: string): Promise<void> {
   const cartId = getCartIdUnsafe();
   const payload = { cart_id: cartId, user: userEmail };
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/merge`;
-  try { await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }); } catch {}
+  
+  try {
+    const res = await fetch(url, { 
+      method: 'POST', 
+      headers: { 'content-type': 'application/json' }, 
+      body: JSON.stringify(payload) 
+    });
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw handleCartError(res.status, errorBody);
+    }
+  } catch (e) {
+    if (e instanceof CartError) throw e;
+    // Игнорируем сетевые ошибки при мердже
+  }
 }
 
 export async function applyPromo(code: string): Promise<{ code: string; discount: number }> {
   const cartId = getCartIdUnsafe();
+  const etag = getStoredETag();
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/promo`;
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cart_id: cartId, code }) });
-  if (!res.ok) throw new Error('promo_failed');
+  
+  const body: any = { cart_id: cartId, code };
+  if (etag) body.if_match = etag;
+
+  const res = await fetch(url, { 
+    method: 'POST', 
+    headers: { 'content-type': 'application/json' }, 
+    body: JSON.stringify(body) 
+  });
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({}));
+    throw handleCartError(res.status, errorBody);
+  }
+
+  const newEtag = res.headers.get('etag');
+  if (newEtag) storeETag(newEtag);
+
   const json = await res.json();
   return { code: String(json?.code || code), discount: Number(json?.discount || 0) };
 }
-
-

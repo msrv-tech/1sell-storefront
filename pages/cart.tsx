@@ -3,14 +3,17 @@ import { Container } from "../components/Container";
 import { Button } from "../components/Button";
 import Head from "next/head";
 import { useMemo, useState } from "react";
-import { applyPromo } from "../lib/cart_server";
+import { applyPromo, CartError } from "../lib/cart_server";
+import { useToast } from "../lib/toast";
 
 export default function CartPage() {
-  const { cart, update, remove, clear } = useCart();
+  const { cart, update, remove, clear, isLoading } = useCart();
+  const { show } = useToast();
   const items = cart.items;
   const total = useMemo(() => cart.total ?? items.reduce((s, i) => s + (i.price || 0) * i.qty, 0), [cart, items]);
   const [promo, setPromo] = useState("");
   const [discount, setDiscount] = useState<number>(0);
+  const [promoLoading, setPromoLoading] = useState(false);
   const finalTotal = Math.max(0, total - discount);
 
   return (
@@ -39,16 +42,48 @@ export default function CartPage() {
                 onChange={(e) => update(i.productId, Math.max(1, Math.min(999, parseInt(e.target.value || "1", 10))))}
                 aria-label={`Количество для ${i.title}`}
                 style={{ width: 72 }}
+                disabled={isLoading}
               />
               <div style={{ textAlign: "right", minWidth: 100 }}>
                 {typeof i.price === "number" ? (i.price * i.qty).toFixed(2) : "—"} ₽
               </div>
-              <Button onClick={() => remove(i.productId)}>Удалить</Button>
+              <Button onClick={() => remove(i.productId)} disabled={isLoading}>
+                {isLoading ? 'Удаление...' : 'Удалить'}
+              </Button>
             </div>
           ))}
           <div style={{ display: "flex", gap: 8, alignItems: 'center' }}>
-            <input value={promo} onChange={(e) => setPromo(e.target.value)} placeholder="Промокод" aria-label="Промокод" />
-            <Button onClick={async () => { try { const r = await applyPromo(promo); setDiscount(r.discount); } catch { setDiscount(0); } }}>Применить</Button>
+            <input 
+              value={promo} 
+              onChange={(e) => setPromo(e.target.value)} 
+              placeholder="Промокод" 
+              aria-label="Промокод"
+              disabled={promoLoading || isLoading}
+            />
+            <Button 
+              onClick={async () => { 
+                setPromoLoading(true);
+                try { 
+                  const r = await applyPromo(promo); 
+                  setDiscount(r.discount);
+                  if (r.discount > 0) {
+                    show({ type: 'success', text: `Промокод применён! Скидка: ${r.discount.toFixed(2)} ₽` });
+                  }
+                } catch (e) { 
+                  setDiscount(0);
+                  if (e instanceof CartError) {
+                    show({ type: 'error', text: e.message });
+                  } else {
+                    show({ type: 'error', text: 'Ошибка при применении промокода' });
+                  }
+                } finally {
+                  setPromoLoading(false);
+                }
+              }}
+              disabled={promoLoading || isLoading || !promo.trim()}
+            >
+              {promoLoading ? 'Применение...' : 'Применить'}
+            </Button>
             {discount > 0 && <small style={{ color: '#16a34a' }}>Скидка: {discount.toFixed(2)} ₽</small>}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e5e7eb", paddingTop: 12 }}>
@@ -56,8 +91,15 @@ export default function CartPage() {
             <div style={{ fontWeight: 700 }}>{finalTotal.toFixed(2)} ₽</div>
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-            <Button onClick={() => clear()}>Очистить</Button>
-            <a href="/checkout" className="sf-button sf-button--primary" aria-label="Перейти к оформлению">Оформить заказ</a>
+            <Button onClick={() => clear()} disabled={isLoading}>Очистить</Button>
+            <a 
+              href="/checkout" 
+              className={`sf-button sf-button--primary ${isLoading ? 'sf-button--disabled' : ''}`}
+              aria-label="Перейти к оформлению"
+              style={{ pointerEvents: isLoading ? 'none' : 'auto', opacity: isLoading ? 0.6 : 1 }}
+            >
+              Оформить заказ
+            </a>
           </div>
         </div>
       )}

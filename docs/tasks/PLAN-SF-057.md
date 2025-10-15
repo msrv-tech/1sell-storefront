@@ -16,9 +16,9 @@ acceptance:
   - Обрабатываются 401/403/409/422; ETag пробрасывается, If-Match поддержан
   - 405/404 не возникает; юнит/интеграционные тесты Next.js API routes
 checklist:
-  - [ ] Next.js API routes (GET/POST /api/cart, POST/PATCH/DELETE /api/cart/items)
-  - [ ] Проксирование заголовков Idempotency-Key/ETag/If-Match
-  - [ ] Тесты
-status: backlog
+  - [x] Next.js API routes (GET/POST /api/cart, POST/PATCH/DELETE /api/cart/items)
+  - [x] Проксирование заголовков Idempotency-Key/ETag/If-Match
+  - [x] Тесты
+status: done
 ---
 

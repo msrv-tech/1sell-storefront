@@ -12,8 +12,9 @@ acceptance:
   - Favicon настроен, 404 по /favicon.ico исчез
   - Установлены базовые meta/og теги, логи Lighthouse без критичных замечаний
 checklist:
-  - [ ] public/favicon.ico
-  - [ ] _app/_document meta
-status: backlog
+  - [x] public/favicon.svg + fallback
+  - [x] _document.tsx с базовыми meta тегами
+  - [x] manifest.json обновлен
+status: done
 ---
 
