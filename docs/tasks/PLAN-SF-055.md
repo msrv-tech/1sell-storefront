@@ -14,9 +14,10 @@ acceptance:
   - Поле ввода купона, отправка POST /cart/apply-coupon, отображение скидки/ошибок
   - Тесты UX
 checklist:
-  - [ ] Компонент CouponForm
-  - [ ] Интеграция с CartClient
-status: backlog
+  - [x] Компонент CouponForm
+  - [x] Интеграция с CartClient
+  - [x] E2E тесты
+status: done
 ---
 
 
