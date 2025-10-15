@@ -74,38 +74,17 @@ export async function ensureCartId(): Promise<string> {
     }
   } catch {}
 
-  // Пытаемся создать корзину через наш прокси
+  // Генерируем новый cart_id локально
+  // Core API теперь поддерживает работу с корзинами по ID
+  const newCartId = `cart_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+  
   try {
-    const url = isBrowser ? "/api/cart" : "http://localhost:3000/api/cart";
-    const res = await fetch(url, { 
-      method: "POST", 
-      headers: { 
-        "content-type": "application/json",
-        "Idempotency-Key": `create_${Date.now()}_${Math.random().toString(36).slice(2)}`
-      } 
-    });
-    
-    if (res.ok) {
-      const json = (await res.json()) as any;
-      const id: string | undefined = json?.id || json?.cart_id;
-      const etag = res.headers.get('etag');
-      
-      if (id) {
-        try { 
-          if (isBrowser) {
-            window.localStorage.setItem("sf_cart_id", id);
-            if (etag) storeETag(etag);
-          }
-        } catch {}
-        return id;
-      }
+    if (isBrowser) {
+      window.localStorage.setItem("sf_cart_id", newCartId);
     }
   } catch {}
 
-  // Фолбэк: сгенерировать локальный id (до интеграции с сервером)
-  const fallback = `cart_${Math.random().toString(36).slice(2)}_${Date.now()}`;
-  try { if (isBrowser) window.localStorage.setItem("sf_cart_id", fallback); } catch {}
-  return fallback;
+  return newCartId;
 }
 
 export function getCartIdUnsafe(): string | null {
@@ -115,7 +94,15 @@ export function getCartIdUnsafe(): string | null {
 export type ServerCartItem = { productId: string; title?: string; qty: number; price?: number };
 
 export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
-  const cartId = getCartIdUnsafe() || (await ensureCartId());
+  let cartId = getCartIdUnsafe();
+  
+  // Если cartId нет, создаем корзину с реальным товаром
+  if (!cartId) {
+    await createNewCartWithItem(item);
+    return; // Корзина уже создана с товаром
+  }
+  
+  // Проверяем, существует ли корзина с таким ID
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + `/api/cart/items?cart_id=${encodeURIComponent(cartId)}`;
   
   const etag = getStoredETag();
@@ -136,11 +123,23 @@ export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
   try {
     const res = await fetch(url, { 
       method: 'POST', 
-      headers, 
-      body: JSON.stringify(body) 
+      headers,
+      body: JSON.stringify(body)
     });
 
     if (!res.ok) {
+      // Если корзина не найдена, создаем новую
+      if (res.status === 404) {
+        const newCartId = await createNewCartWithItem(item);
+        // Обновляем cartId в localStorage
+        try { 
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem("sf_cart_id", newCartId);
+          }
+        } catch {}
+        return;
+      }
+      
       const errorBody = await res.json().catch(() => ({}));
       throw handleCartError(res.status, errorBody);
     }
@@ -154,9 +153,55 @@ export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
   }
 }
 
+async function createNewCartWithItem(item: ServerCartItem): Promise<string> {
+  // Создаем корзину с реальным товаром без cart_id
+  const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + '/api/cart/items';
+  
+  try {
+    const res = await fetch(url, { 
+      method: 'POST', 
+      headers: {
+        'content-type': 'application/json',
+        'Idempotency-Key': `create_${Date.now()}_${Math.random().toString(36).slice(2)}`
+      },
+      body: JSON.stringify({ offer_id: item.productId, qty: item.qty })
+    });
+
+    if (res.ok) {
+      const json = await res.json();
+      const cartId = json.id;
+      if (cartId) {
+        // Обновляем cartId в localStorage
+        try { 
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem("sf_cart_id", cartId);
+            console.log('Updated cartId in localStorage:', cartId);
+          }
+        } catch {}
+        return cartId;
+      }
+    }
+  } catch (e) {
+    console.error('Error creating cart:', e);
+  }
+
+  // Fallback: генерируем ID локально
+  const fallback = `cart_${Math.random().toString(36).slice(2)}_${Date.now()}`;
+  try { 
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem("sf_cart_id", fallback);
+    }
+  } catch {}
+  return fallback;
+}
+
 export async function serverCartDeleteItem(productId: string): Promise<void> {
-  const cartId = getCartIdUnsafe() || (await ensureCartId());
-  // Используем новый endpoint с path параметром
+  const cartId = getCartIdUnsafe();
+  if (!cartId) {
+    throw new CartError('Корзина не найдена', 'unknown', 404);
+  }
+  
+  // Используем DELETE с cart_id, так как Core API теперь поддерживает это
   const url = (typeof window !== 'undefined' ? '' : 'http://localhost:3000') + 
     `/api/cart/items/${encodeURIComponent(productId)}?cart_id=${encodeURIComponent(cartId)}`;
   

@@ -152,7 +152,7 @@ export default function HomePage() {
         </ul>
       )}
       {error && <p>Ошибка загрузки</p>}
-      <CatalogGrid products={pageItems} onAdd={(id, title, price) => { add({ productId: id, title, price }); show({ type: 'success', text: 'Добавлено в корзину' }); }} t={t} />
+      <CatalogGrid products={pageItems} onAdd={(id, title, price) => { add({ productId: id, title, price }); }} t={t} />
     </div>
   );
 }

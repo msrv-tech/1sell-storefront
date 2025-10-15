@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
 import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./cart";
 import { 
   ensureCartId, 
@@ -26,34 +26,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const { show } = useToast();
 
   useEffect(() => { setCart(readCart()); }, []);
-  useEffect(() => { void ensureCartId(); }, []);
   useEffect(() => { writeCart(cart); }, [cart]);
   
-  useEffect(() => { 
-    (async () => {
-      try {
-        const serverCart = await serverCartLoad();
-        if (serverCart && serverCart.items.length > 0) {
-          // не замещаем локальную корзину, только подтягиваем цены, если их нет
-          setCart((c) => {
-            const merged = c.items.map((i) => {
-              const srv = serverCart.items.find(s => s.productId === i.productId);
-              return srv && typeof srv.price === 'number' && i.price == null ? { ...i, price: srv.price } : i;
-            });
-            return { items: merged, total: merged.reduce((s, i) => s + (i.price || 0) * i.qty, 0) };
-          });
-        }
-      } catch (e) {
-        if (e instanceof CartError) {
-          handleCartError(e);
-        }
-      }
-    })(); 
-  }, []);
-
   const handleCartError = (error: CartError) => {
     let message = error.message;
-    let type: 'error' | 'warning' = 'error';
+    let type: 'error' | 'info' | 'success' = 'error';
 
     switch (error.code) {
       case 'unauthorized':
@@ -64,7 +41,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         break;
       case 'conflict':
         message = 'Корзина была изменена. Обновите страницу';
-        type = 'warning';
+        type = 'info';
         break;
       case 'validation':
         message = error.details?.message || 'Некорректные данные';
@@ -76,22 +53,79 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     show({ type, text: message });
   };
 
+  const loadCartFromServer = useCallback(async () => {
+    try {
+      const serverCart = await serverCartLoad();
+      if (serverCart) {
+        // Преобразуем серверную корзину в локальную
+        setCart({
+          items: serverCart.items.map(i => ({
+            productId: (i as any).offer_id || i.productId || '', // Используем offer_id из Core API
+            title: i.title || `Товар ${(i as any).offer_id || i.productId}`,
+            qty: i.qty,
+            price: i.price
+          })),
+          total: serverCart.total
+        });
+      }
+    } catch (e) {
+      if (e instanceof CartError) {
+        handleCartError(e);
+      }
+    }
+  }, []);
+
+  useEffect(() => { 
+    loadCartFromServer();
+  }, [loadCartFromServer]);
+
   const value = useMemo<CartContextValue>(() => ({
     cart,
     isLoading,
     add: async ({ productId, title, qty = 1, price }) => {
-      // Оптимистичное обновление UI
-      setCart((c) => addToCart(c, { productId, title, qty, price }));
       setIsLoading(true);
 
       try {
-        const currentQty = cart.items.find(i => i.productId === productId)?.qty || 0;
+        // Сначала попробуем загрузить offers для product_id
+        // Если productId - это offer_id, то offers будет пустым
+        let offerId = productId;
+        
+        // Загружаем offers только на клиенте через fetch
+        if (typeof window !== 'undefined') {
+          try {
+            const res = await fetch(`/api/catalog/offers?product_id=${encodeURIComponent(productId)}`);
+            if (res.ok) {
+              const offers = await res.json();
+              if (Array.isArray(offers) && offers.length > 0) {
+                // Если нашли offers, используем первый
+                offerId = offers[0].id || offers[0].sku || productId;
+                // Используем цену из offer, если не передана явно
+                if (price === undefined && offers[0].price?.amount) {
+                  price = offers[0].price.amount;
+                }
+              }
+            }
+          } catch (e) {
+            // Если не удалось загрузить offers, считаем что productId - это уже offer_id
+            console.warn('Failed to load offers for product:', productId, e);
+          }
+        }
+
+        // Оптимистичное обновление UI (используем offerId для ключа)
+        setCart((c) => addToCart(c, { productId: offerId, title, qty, price }));
+
+        const currentQty = cart.items.find(i => i.productId === offerId)?.qty || 0;
         await serverCartSyncItem({ 
-          productId, 
+          productId: offerId, 
           title, 
           qty: currentQty + qty, 
           price 
         });
+        
+        // Перезагружаем корзину с сервера после успешного добавления
+        await loadCartFromServer();
+        
+        show({ type: 'success', text: 'Добавлено в корзину' });
       } catch (e) {
         if (e instanceof CartError) {
           handleCartError(e);
@@ -119,6 +153,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       try {
         await serverCartDeleteItem(productId);
+        // Перезагружаем корзину с сервера после успешного удаления
+        await loadCartFromServer();
       } catch (e) {
         if (e instanceof CartError) {
           handleCartError(e);
@@ -148,6 +184,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             qty, 
             price: item.price 
           });
+          // Перезагружаем корзину с сервера после успешного обновления
+          await loadCartFromServer();
         }
       } catch (e) {
         if (e instanceof CartError) {
