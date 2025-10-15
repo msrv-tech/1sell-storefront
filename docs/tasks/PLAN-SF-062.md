@@ -13,7 +13,7 @@ acceptance:
   - Плейсхолдеры для пустых/битых ссылок
   - Лёгкие снапшоты
 checklist:
-  - [ ] next.config.js images.domains
-  - [ ] Компонент Image с fallback
-status: backlog
+  - [x] next.config.js images.domains
+  - [x] Компонент Image с fallback
+status: done
 ---

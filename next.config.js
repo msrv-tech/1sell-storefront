@@ -8,6 +8,8 @@ const nextConfig = {
       { protocol: 'http', hostname: '**' },
       { protocol: 'https', hostname: '**' },
     ],
+    // Поддержка MEDIA_BASE_URL для изображений
+    domains: process.env.MEDIA_BASE_URL ? [new URL(process.env.MEDIA_BASE_URL).hostname] : [],
   },
   // Вернули стандартный dev-пайплайн Next (Fast Refresh/HMR включены)
   async headers() {

@@ -6,6 +6,8 @@ import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../li
 import { useCart } from "../../lib/cart_context";
 import { useToast } from "../../lib/toast";
 import { useI18n } from "../../lib/i18n";
+import Gallery from "../../components/Gallery";
+import VideoPreview from "../../components/VideoPreview";
 
 const fetchOffers = async (product_id: string) => await listCatalogOffers({ product_id });
 
@@ -27,7 +29,7 @@ export default function ProductPage() {
   const selectedPrice = selected?.price?.amount ?? 0;
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
+    <div style={{ maxWidth: 1200, margin: "0 auto", padding: 16 }}>
       <Head>
         <title>{product ? `${product.title} — 1sell` : "Товар — 1sell"}</title>
         {product?.description && <meta name="description" content={product.description} />}
@@ -43,6 +45,24 @@ export default function ProductPage() {
           <div style={{ fontSize: 20, fontWeight: 600 }}>{product.title}</div>
           {product.brand && <div style={{ color: "#666" }}>{product.brand}</div>}
           {product.category && <div style={{ color: "#777" }}>{product.category}</div>}
+        </div>
+      )}
+
+      {/* Галерея изображений */}
+      {selected && (
+        <div style={{ marginBottom: 24 }}>
+          <Gallery 
+            images={selected.images} 
+            alt={product?.title || 'Товар'} 
+            style={{ maxWidth: 600 }}
+          />
+        </div>
+      )}
+
+      {/* Видео превью */}
+      {selected && selected.videos && selected.videos.length > 0 && (
+        <div style={{ marginBottom: 24 }}>
+          <VideoPreview videos={selected.videos} />
         </div>
       )}
 
@@ -76,6 +96,16 @@ export default function ProductPage() {
               <input type="radio" name="offer" checked={(o.sku || "") === (selectedSku || offers?.[0]?.sku)} onChange={() => setSelectedSku(o.sku || "")} />
               <div>SKU: {o.sku || "—"}</div>
               <div>{t("price")}: {priceAmount != null ? `${priceAmount.toLocaleString('ru-RU')} ${currency}` : "—"}</div>
+              {o.images && o.images.length > 0 && (
+                <div style={{ fontSize: 12, color: '#666' }}>
+                  {o.images.length} изображений
+                </div>
+              )}
+              {o.videos && o.videos.length > 0 && (
+                <div style={{ fontSize: 12, color: '#666' }}>
+                  {o.videos.length} видео
+                </div>
+              )}
             </li>
           );
         })}

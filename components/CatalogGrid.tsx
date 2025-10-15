@@ -1,5 +1,6 @@
 import React from "react";
 import type { Product } from "../lib/api";
+import SafeImage from "./Image";
 
 type Props = {
   products: Product[];
@@ -16,7 +17,7 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
         const minPrice = p.min_price;
         const priceAmount = minPrice?.amount;
         const currency = minPrice?.currency || 'RUB';
-        
+
         return (
           <li key={id} style={{ border: "1px solid #eee", borderRadius: 8, padding: 12 }}>
             <a href={`/product/${id}`} style={{ textDecoration: "none", color: "inherit" }}>
@@ -29,12 +30,15 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
                 </div>
               )}
             </a>
-            {firstImage && (
-              <div style={{ position: "relative", width: "100%", height: 140, marginTop: 8 }}>
-                {/* We avoid Next/Image here to keep component generic */}
-                <img src={firstImage} alt={(p as any).title} loading="lazy" style={{ width: "100%", height: 140, objectFit: "cover", borderRadius: 6 }} />
-              </div>
-            )}
+            <div style={{ marginTop: 8 }}>
+              <SafeImage 
+                src={firstImage} 
+                alt={(p as any).title} 
+                width={196} 
+                height={140}
+                style={{ borderRadius: 6 }}
+              />
+            </div>
             <div style={{ marginTop: 8 }}>
               <button onClick={() => onAdd(id, (p as any).title, priceAmount)}>
                 {t("add_to_cart")}

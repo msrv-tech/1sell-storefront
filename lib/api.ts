@@ -54,6 +54,14 @@ export const offerSchema = z
       valid_to: z.string().optional(),
       updated_at: z.string().optional().nullable(),
     }).optional(),
+    // Новые поля из контракта 0.1.10
+    images: z.array(z.string()).optional(),
+    videos: z.array(z.object({
+      url: z.string(),
+      title: z.string().optional(),
+      thumbnail: z.string().optional(),
+      platform: z.enum(['youtube', 'vimeo', 'direct']).optional(),
+    })).optional(),
   })
   .passthrough();
 
