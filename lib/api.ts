@@ -15,6 +15,11 @@ export const productSchema = z
     attributes: z.record(z.any()).optional(),
     // Бэкенд иногда присылает null — допускаем
     updated_at: z.string().optional().nullable(),
+    // Новое поле min_price из контракта 0.1.8
+    min_price: z.object({
+      amount: z.number(),
+      currency: z.string().default('RUB'),
+    }).optional().nullable(),
   })
   .passthrough();
 
@@ -37,8 +42,18 @@ export const offerSchema = z
     id: z.string().optional(),
     product_id: z.string().optional(),
     sku: z.string().optional(),
-    price: z.coerce.number().optional(),
-    currency: z.string().optional(),
+    updated_at: z.string().optional().nullable(),
+    // Новое поле price из контракта 0.1.8 (заменяет старые price/currency)
+    price: z.object({
+      offer_id: z.string(),
+      price_type: z.string(),
+      amount: z.number(),
+      currency: z.string().default('RUB'),
+      vat: z.number().optional(),
+      valid_from: z.string().optional(),
+      valid_to: z.string().optional(),
+      updated_at: z.string().optional().nullable(),
+    }).optional(),
   })
   .passthrough();
 
@@ -152,26 +167,6 @@ export async function listCatalogOffers(params: { product_id?: string } = {}): P
   const data = await getJson<unknown>("/catalog/offers", params);
   const arr = z.array(offerSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Offer[] payload");
-  return arr.data;
-}
-
-export const priceSchema = z
-  .object({
-    id: z.string().optional(),
-    product_id: z.string().optional(),
-    offer_id: z.string().optional(),
-    price: z.coerce.number().optional(),
-    currency: z.string().optional(),
-    updated_at: z.string().optional(),
-  })
-  .passthrough();
-
-export type Price = z.infer<typeof priceSchema>;
-
-export async function listCatalogPrices(params: { product_id?: string; offer_id?: string } = {}): Promise<Price[]> {
-  const data = await getJson<unknown>("/catalog/prices", params);
-  const arr = z.array(priceSchema).safeParse(data);
-  if (!arr.success) throw new Error("Invalid Price[] payload");
   return arr.data;
 }
 
