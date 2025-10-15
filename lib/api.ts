@@ -155,6 +155,26 @@ export async function listCatalogOffers(params: { product_id?: string } = {}): P
   return arr.data;
 }
 
+export const priceSchema = z
+  .object({
+    id: z.string().optional(),
+    product_id: z.string().optional(),
+    offer_id: z.string().optional(),
+    price: z.coerce.number().optional(),
+    currency: z.string().optional(),
+    updated_at: z.string().optional(),
+  })
+  .passthrough();
+
+export type Price = z.infer<typeof priceSchema>;
+
+export async function listCatalogPrices(params: { product_id?: string; offer_id?: string } = {}): Promise<Price[]> {
+  const data = await getJson<unknown>("/catalog/prices", params);
+  const arr = z.array(priceSchema).safeParse(data);
+  if (!arr.success) throw new Error("Invalid Price[] payload");
+  return arr.data;
+}
+
 async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest): Promise<TResponse> {
   const isBrowser = typeof window !== "undefined";
   const serverPath = path.replace(/^\//, "");
