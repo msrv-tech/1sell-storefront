@@ -13,7 +13,8 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
     <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
       {products.map((p) => {
         const id = (p as any).id || (p as any).external_id || "";
-        const firstImage = Array.isArray((p as any).images) ? (p as any).images[0] : undefined;
+        // Приоритет: primary_image_url > первое изображение из массива images
+        const primaryImage = p.primary_image_url || (Array.isArray(p.images) ? p.images[0] : undefined);
         const minPrice = p.min_price;
         const priceAmount = minPrice?.amount;
         const currency = minPrice?.currency || 'RUB';
@@ -32,7 +33,7 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
             </a>
             <div style={{ marginTop: 8 }}>
               <SafeImage 
-                src={firstImage} 
+                src={primaryImage} 
                 alt={(p as any).title} 
                 width={196} 
                 height={140}

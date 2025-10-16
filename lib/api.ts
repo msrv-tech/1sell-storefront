@@ -12,6 +12,8 @@ export const productSchema = z
     category: z.string().optional(),
     // Будем терпимее к значениям изображений (относительные пути/невалидные URL)
     images: z.array(z.string()).optional(),
+    // Новое поле primary_image_url из медиа-системы
+    primary_image_url: z.string().optional().nullable(),
     attributes: z.record(z.any()).optional(),
     // Бэкенд иногда присылает null — допускаем
     updated_at: z.string().optional().nullable(),

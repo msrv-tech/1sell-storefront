@@ -52,7 +52,7 @@ export default function ProductPage() {
       {selected && (
         <div style={{ marginBottom: 24 }}>
           <Gallery 
-            images={selected.images} 
+            images={selected.images || product?.images || []} 
             alt={product?.title || 'Товар'} 
             style={{ maxWidth: 600 }}
           />

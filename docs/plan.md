@@ -4,19 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-062
-  title: Изображения: домены next/image, плейсхолдеры и ошибки загрузки
-  task_ref: PLAN-SF-062
-  depends_on: []
-  produces: []
-  acceptance: []
-```
-
-```yaml
-step:
-  id: PLAN-SF-063
-  title: Галерея варианта (Offer.images) и видео‑превью (Product/Offer.videos)
-  task_ref: PLAN-SF-063
+  id: PLAN-SF-064
+  title: Каталог: галерея варианта (Offer.images) и primary_image на листинге
+  task_ref: PLAN-SF-064
   depends_on: []
   produces: []
   acceptance: []
