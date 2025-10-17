@@ -69,6 +69,19 @@ export const offerSchema = z
 
 export type Offer = z.infer<typeof offerSchema>;
 
+// Схемы для фасетов (контракт 0.1.13)
+export const facetValueSchema = z.object({
+  value: z.string(),
+  count: z.number(),
+});
+
+export const facetsSchema = z.object({
+  facets: z.record(z.array(facetValueSchema)),
+});
+
+export type FacetValue = z.infer<typeof facetValueSchema>;
+export type Facets = z.infer<typeof facetsSchema>;
+
 // Use Next.js API route as proxy to avoid CORS in browser
 const BASE_URL = typeof window === "undefined"
   ? (process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080")
@@ -110,7 +123,17 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   return data as T;
 }
 
-export async function listCatalogProducts(params: { category?: string; q?: string; page?: number; pageSize?: number; sort?: string; brand?: string; price_min?: string; price_max?: string } = {}): Promise<Product[]> {
+export async function listCatalogProducts(params: { 
+  category?: string; 
+  q?: string; 
+  page?: number; 
+  pageSize?: number; 
+  sort?: string; 
+  brand?: string; 
+  price_min?: string; 
+  price_max?: string;
+  [key: string]: string | number | string[] | undefined;
+} = {}): Promise<Product[]> {
   const qp: Record<string, string | undefined> = {
     category: params.category,
     q: params.q,
@@ -121,6 +144,29 @@ export async function listCatalogProducts(params: { category?: string; q?: strin
     price_min: params.price_min,
     price_max: params.price_max,
   };
+
+  // Добавляем динамические фильтры
+  Object.entries(params).forEach(([key, value]) => {
+    if (!['category', 'q', 'page', 'pageSize', 'sort', 'brand', 'price_min', 'price_max'].includes(key)) {
+      if (Array.isArray(value)) {
+        // Для массивов добавляем как JSON в параметр filters
+        if (!qp.filters) {
+          qp.filters = JSON.stringify({ [key]: value });
+        } else {
+          try {
+            const existingFilters = JSON.parse(qp.filters);
+            existingFilters[key] = value;
+            qp.filters = JSON.stringify(existingFilters);
+          } catch (e) {
+            qp.filters = JSON.stringify({ [key]: value });
+          }
+        }
+      } else if (typeof value === 'string') {
+        qp[key] = value;
+      }
+    }
+  });
+
   const data = await getJson<unknown>("/catalog/products", qp);
 
   // Универсальный извлекатель массива из разных обёрток
@@ -178,6 +224,13 @@ export async function listCatalogOffers(params: { product_id?: string } = {}): P
   const arr = z.array(offerSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Offer[] payload");
   return arr.data;
+}
+
+export async function getCatalogFacets(params: { category?: string; q?: string; brand?: string; price_min?: string; price_max?: string; [key: string]: string | undefined } = {}): Promise<Facets> {
+  const data = await getJson<unknown>("/catalog/facets", params);
+  const parsed = facetsSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Invalid Facets payload");
+  return parsed.data;
 }
 
 async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest): Promise<TResponse> {

@@ -1,0 +1,236 @@
+import React, { useState, useEffect } from 'react';
+import { getCatalogFacets, Facets } from '../lib/api';
+
+interface SidebarFiltersProps {
+  category?: string;
+  searchQuery?: string;
+  brand?: string;
+  priceMin?: string;
+  priceMax?: string;
+  onFiltersChange: (filters: Record<string, string[]>) => void;
+  initialFilters?: Record<string, string[]>;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+const SidebarFilters: React.FC<SidebarFiltersProps> = ({
+  category,
+  searchQuery,
+  brand,
+  priceMin,
+  priceMax,
+  onFiltersChange,
+  initialFilters = {},
+  className = '',
+  style = {}
+}) => {
+  const [facets, setFacets] = useState<Facets | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState<Record<string, string[]>>(initialFilters);
+
+  useEffect(() => {
+    const loadFacets = async () => {
+      setLoading(true);
+      try {
+        const params: any = {};
+        if (category) params.category = category;
+        if (searchQuery) params.q = searchQuery;
+        if (brand) params.brand = brand;
+        if (priceMin) params.price_min = priceMin;
+        if (priceMax) params.price_max = priceMax;
+        
+        // Добавляем активные фильтры в параметры для получения релевантных фасетов
+        Object.entries(filters).forEach(([key, values]) => {
+          if (values.length > 0) {
+            params[key] = values.join(',');
+          }
+        });
+        
+        const facetsData = await getCatalogFacets(params);
+        setFacets(facetsData);
+      } catch (error) {
+        console.error('Failed to load facets:', error);
+        // Fallback для демо
+        setFacets({
+          facets: {
+            color: [
+              { value: 'Черный', count: 7 },
+              { value: 'Серый', count: 3 },
+              { value: 'Синий', count: 7 }
+            ],
+            size: [
+              { value: 'XS', count: 2 },
+              { value: 'S', count: 3 },
+              { value: 'M', count: 3 },
+              { value: 'L', count: 3 },
+              { value: 'XL', count: 1 }
+            ]
+          }
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadFacets();
+  }, [category, searchQuery, brand, priceMin, priceMax, filters]);
+
+  const handleFilterChange = (facetName: string, value: string, checked: boolean) => {
+    const newFilters = { ...filters };
+    
+    if (!newFilters[facetName]) {
+      newFilters[facetName] = [];
+    }
+    
+    if (checked) {
+      if (!newFilters[facetName].includes(value)) {
+        newFilters[facetName] = [...newFilters[facetName], value];
+      }
+    } else {
+      newFilters[facetName] = newFilters[facetName].filter(v => v !== value);
+    }
+    
+    // Удаляем пустые массивы
+    Object.keys(newFilters).forEach(key => {
+      if (newFilters[key].length === 0) {
+        delete newFilters[key];
+      }
+    });
+    
+    setFilters(newFilters);
+    onFiltersChange(newFilters);
+  };
+
+  const clearAllFilters = () => {
+    setFilters({});
+    onFiltersChange({});
+  };
+
+  const renderFacetFilter = (facetName: string, values: any[]) => {
+    const facetLabels: { [key: string]: string } = {
+      color: 'Цвет',
+      size: 'Размер',
+      brand: 'Бренд',
+      category: 'Категория',
+      price: 'Цена',
+      material: 'Материал',
+      gender: 'Пол'
+    };
+
+    const label = facetLabels[facetName] || facetName;
+
+    return (
+      <div key={facetName} style={{ marginBottom: 24 }}>
+        <h3 style={{ 
+          fontSize: 16, 
+          fontWeight: 600, 
+          marginBottom: 12, 
+          color: '#111827',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between'
+        }}>
+          {label}
+          <span style={{ fontSize: 12, color: '#6b7280' }}>
+            ▼
+          </span>
+        </h3>
+        
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {values.slice(0, 10).map((facetValue) => {
+            const isChecked = filters[facetName]?.includes(facetValue.value) || false;
+            
+            return (
+              <label 
+                key={facetValue.value}
+                style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: 8, 
+                  fontSize: 14,
+                  cursor: 'pointer',
+                  padding: '4px 0'
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  onChange={(e) => handleFilterChange(facetName, facetValue.value, e.target.checked)}
+                  style={{ margin: 0 }}
+                />
+                <span style={{ flex: 1 }}>{facetValue.value}</span>
+                <span style={{ 
+                  fontSize: 12, 
+                  color: '#6b7280',
+                  backgroundColor: '#f3f4f6',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  minWidth: 20,
+                  textAlign: 'center'
+                }}>
+                  {facetValue.count}
+                </span>
+              </label>
+            );
+          })}
+          {values.length > 10 && (
+            <div style={{ fontSize: 12, color: '#6b7280', padding: '4px 0' }}>
+              +{values.length - 10} еще
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const hasActiveFilters = Object.keys(filters).length > 0;
+
+  if (loading) {
+    return (
+      <div className={`sf-sidebar-filters ${className}`} style={{ ...style }}>
+        <div style={{ fontSize: 14, color: '#6b7280' }}>Загрузка фильтров...</div>
+      </div>
+    );
+  }
+
+  if (!facets || Object.keys(facets.facets).length === 0) {
+    return (
+      <div className={`sf-sidebar-filters ${className}`} style={{ ...style }}>
+        <div style={{ fontSize: 14, color: '#6b7280' }}>
+          {category ? `Фильтры для категории "${category}" не найдены` : 'Фильтры не найдены'}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`sf-sidebar-filters ${className}`} style={{ ...style }}>
+      <div style={{ marginBottom: 16 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#111827' }}>
+          Фильтры
+        </h2>
+        {hasActiveFilters && (
+          <button
+            onClick={clearAllFilters}
+            style={{
+              fontSize: 12,
+              color: '#dc2626',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              textDecoration: 'underline'
+            }}
+          >
+            Очистить все
+          </button>
+        )}
+      </div>
+      
+      {Object.entries(facets.facets).map(([facetName, values]) => 
+        renderFacetFilter(facetName, values)
+      )}
+    </div>
+  );
+};
+
+export default SidebarFilters;

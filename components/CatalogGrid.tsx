@@ -10,7 +10,7 @@ type Props = {
 
 export default function CatalogGrid({ products, onAdd, t }: Props) {
   return (
-    <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+        <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 20 }}>
       {products.map((p) => {
         const id = (p as any).id || (p as any).external_id || "";
         // Приоритет: primary_image_url > первое изображение из массива images
@@ -20,33 +20,69 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
         const currency = minPrice?.currency || 'RUB';
 
         return (
-          <li key={id} style={{ border: "1px solid #eee", borderRadius: 8, padding: 12 }}>
-            <a href={`/product/${id}`} style={{ textDecoration: "none", color: "inherit" }}>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>{(p as any).title}</div>
-              {(p as any).brand && <div style={{ color: "#555", fontSize: 12 }}>{(p as any).brand}</div>}
-              {(p as any).category && <div style={{ color: "#777", fontSize: 12 }}>{(p as any).category}</div>}
-              {typeof priceAmount === 'number' && (
-                <div style={{ color: "#2563eb", fontWeight: 600, fontSize: 16, marginTop: 4 }}>
-                  {priceAmount.toLocaleString('ru-RU')} {currency}
+              <li key={id} style={{ 
+                border: "1px solid #e5e7eb", 
+                borderRadius: 12, 
+                padding: 16,
+                backgroundColor: '#fff',
+                transition: 'box-shadow 0.2s',
+                cursor: 'pointer'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.1)'}
+              onMouseLeave={(e) => e.currentTarget.style.boxShadow = 'none'}
+              >
+                <a href={`/product/${id}`} style={{ textDecoration: "none", color: "inherit" }}>
+                  <div style={{ marginBottom: 12 }}>
+                    <SafeImage 
+                      src={primaryImage} 
+                      alt={(p as any).title} 
+                      width={248} 
+                      height={180}
+                      style={{ borderRadius: 8, width: '100%', height: 180, objectFit: 'cover' }}
+                    />
+                  </div>
+                  <div style={{ fontWeight: 600, marginBottom: 6, fontSize: 16, lineHeight: 1.4 }}>
+                    {(p as any).title}
+                  </div>
+                  {(p as any).brand && (
+                    <div style={{ color: "#6b7280", fontSize: 14, marginBottom: 4 }}>
+                      {(p as any).brand}
+                    </div>
+                  )}
+                  {(p as any).category && (
+                    <div style={{ color: "#9ca3af", fontSize: 12, marginBottom: 8 }}>
+                      {(p as any).category}
+                    </div>
+                  )}
+                  {typeof priceAmount === 'number' && (
+                    <div style={{ color: "#2563eb", fontWeight: 700, fontSize: 18 }}>
+                      {priceAmount.toLocaleString('ru-RU')} {currency}
+                    </div>
+                  )}
+                </a>
+                <div style={{ marginTop: 12 }}>
+                  <button 
+                    onClick={() => onAdd(id, (p as any).title, priceAmount)}
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      backgroundColor: '#2563eb',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: 8,
+                      fontSize: 14,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'background-color 0.2s'
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#1d4ed8'}
+                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#2563eb'}
+                  >
+                    {t("add_to_cart")}
+                    {typeof priceAmount === 'number' && ` — ${priceAmount.toLocaleString('ru-RU')} ${currency}`}
+                  </button>
                 </div>
-              )}
-            </a>
-            <div style={{ marginTop: 8 }}>
-              <SafeImage 
-                src={primaryImage} 
-                alt={(p as any).title} 
-                width={196} 
-                height={140}
-                style={{ borderRadius: 6 }}
-              />
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <button onClick={() => onAdd(id, (p as any).title, priceAmount)}>
-                {t("add_to_cart")}
-                {typeof priceAmount === 'number' && ` — ${priceAmount.toLocaleString('ru-RU')} ${currency}`}
-              </button>
-            </div>
-          </li>
+              </li>
         );
       })}
     </ul>
