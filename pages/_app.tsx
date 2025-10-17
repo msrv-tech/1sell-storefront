@@ -20,7 +20,6 @@ export default function App({ Component, pageProps }: AppProps) {
     <I18nProvider>
       <ToastProvider>
         <CartProvider>
-          <TopNav />
           <Head>
             {/* Preconnects for faster third-party origins */}
             {require('react').createElement('link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: '' })}
@@ -54,29 +53,6 @@ function LangSwitcher() {
   );
 }
 
-function TopNav() {
-  const { cart } = useCart();
-  const [email, setEmail] = useState<string | null>(null);
-  useEffect(() => {
-    // Read session from localStorage on client
-    try {
-      const s = (typeof window !== 'undefined') ? window.localStorage.getItem('session') : null;
-      if (s) {
-        const parsed = JSON.parse(s);
-        setEmail(parsed?.email || null);
-      }
-    } catch {}
-  }, []);
-  return (
-    <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', borderBottom: '1px solid #eee' }}>
-      <a href="/" style={{ textDecoration: 'none', color: 'inherit', fontWeight: 600 }}>1sell</a>
-      <nav style={{ display: 'flex', gap: 12 }}>
-        <a href="/account" style={{ textDecoration: 'none' }}>{email ? email : 'Войти'}</a>
-        <a href="/cart" style={{ textDecoration: 'none' }}>Корзина ({cart.items.length}{cart.total != null ? `, ${cart.total} RUB` : ''})</a>
-      </nav>
-    </header>
-  );
-}
 
 function SkipLink() {
   const [focused, setFocused] = useState(false);
