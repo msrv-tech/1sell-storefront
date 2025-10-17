@@ -11,3 +11,13 @@ step:
   produces: []
   acceptance: []
 ```
+
+```yaml
+step:
+  id: PLAN-SF-066
+  title: Динамические фильтры: фасеты и метаданные атрибутов
+  task_ref: PLAN-SF-066
+  depends_on: []
+  produces: []
+  acceptance: []
+```
