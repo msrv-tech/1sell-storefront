@@ -57,7 +57,17 @@ export default function CategoryPage() {
   });
 
   const currentCategory = useMemo(() => {
-    return categories?.find(cat => cat.code === categoryCode);
+    if (!categories) return undefined;
+    
+    // Если categoryCode содержит "/", это иерархический путь
+    if (categoryCode.includes('/')) {
+      const pathSegments = categoryCode.split('/');
+      const lastSegment = pathSegments[pathSegments.length - 1];
+      return categories.find(cat => cat.code === lastSegment);
+    }
+    
+    // Обычный поиск по коду
+    return categories.find(cat => cat.code === categoryCode);
   }, [categories, categoryCode]);
 
   // Sync state with URL params
@@ -127,6 +137,16 @@ export default function CategoryPage() {
 
   // Обработчик для выбора категории
   const handleCategorySelect = (category: Category) => {
+    // Если это подкатегория, формируем иерархический путь
+    if (category.parent_id) {
+      const parentCategory = categories?.find(cat => cat.id === category.parent_id);
+      if (parentCategory) {
+        router.push(`/catalog/${parentCategory.code}/${category.code}`);
+        return;
+      }
+    }
+    
+    // Обычная категория
     router.push(`/catalog/${category.code}`);
   };
 
@@ -134,33 +154,8 @@ export default function CategoryPage() {
   const { add } = useCart();
   const { t } = useI18n();
 
-  // Клиентская фильтрация товаров
-  const filteredItems = useMemo(() => {
-    if (Object.keys(dynamicFilters).length === 0) {
-      return items;
-    }
-
-    return items.filter(item => {
-      // Простая фильтрация по атрибутам товара
-      for (const [filterName, filterValues] of Object.entries(dynamicFilters)) {
-        if (filterValues.length === 0) continue;
-        
-        // Проверяем атрибуты товара
-        const itemValue = item.attributes?.[filterName];
-        if (itemValue && !filterValues.includes(String(itemValue))) {
-          return false;
-        }
-        
-        // Для демо: если атрибуты не найдены, пропускаем фильтр
-        // (в реальном проекте товары должны иметь соответствующие атрибуты)
-        if (!itemValue) {
-          // Показываем все товары, если атрибут не найден
-          continue;
-        }
-      }
-      return true;
-    });
-  }, [items, dynamicFilters]);
+  // Фильтрация полностью происходит на сервере через Core API
+  const filteredItems = items;
 
   const start = (page - 1) * pageSize;
   const end = start + pageSize;

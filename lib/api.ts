@@ -45,32 +45,34 @@ export const orderSchema = z
 export type Order = z.infer<typeof orderSchema>;
 
 export const offerSchema = z
-  .object({
-    id: z.string().optional(),
-    product_id: z.string().optional(),
-    sku: z.string().optional(),
-    updated_at: z.string().optional().nullable(),
-    // Новое поле price из контракта 0.1.8 (заменяет старые price/currency)
-    price: z.object({
-      offer_id: z.string(),
-      price_type: z.string(),
-      amount: z.number(),
-      currency: z.string().default('RUB'),
-      vat: z.number().optional(),
-      valid_from: z.string().optional(),
-      valid_to: z.string().optional(),
-      updated_at: z.string().optional().nullable(),
-    }).optional(),
-    // Новые поля из контракта 0.1.10
-    images: z.array(z.string()).optional(),
-    videos: z.array(z.object({
-      url: z.string(),
-      title: z.string().optional(),
-      thumbnail: z.string().optional(),
-      platform: z.enum(['youtube', 'vimeo', 'direct']).optional(),
-    })).optional(),
-  })
-  .passthrough();
+      .object({
+        id: z.string().optional(),
+        product_id: z.string().optional(),
+        sku: z.string().optional(),
+        updated_at: z.string().optional().nullable(),
+        // Новое поле price из контракта 0.1.8 (заменяет старые price/currency)
+        price: z.object({
+          offer_id: z.string(),
+          price_type: z.string(),
+          amount: z.number(),
+          currency: z.string().default('RUB'),
+          vat: z.number().optional(),
+          valid_from: z.string().optional(),
+          valid_to: z.string().optional(),
+          updated_at: z.string().optional().nullable(),
+        }).optional(),
+        // Новые поля из контракта 0.1.10
+        images: z.array(z.string()).optional(),
+        videos: z.array(z.object({
+          url: z.string(),
+          title: z.string().optional(),
+          thumbnail: z.string().optional(),
+          platform: z.enum(['youtube', 'vimeo', 'direct']).optional(),
+        })).optional(),
+        // Атрибуты оффера для фильтрации
+        attributes: z.record(z.any()).optional().nullable(),
+      })
+      .passthrough();
 
 export type Offer = z.infer<typeof offerSchema>;
 
@@ -245,8 +247,37 @@ export async function listCatalogProducts(params: {
   return parsed;
 }
 
-export async function listCatalogOffers(params: { product_id?: string } = {}): Promise<Offer[]> {
-  const data = await getJson<unknown>("/catalog/offers", params);
+export async function listCatalogOffers(params: { 
+  product_id?: string;
+  [key: string]: string | number | string[] | undefined;
+} = {}): Promise<Offer[]> {
+  const qp: Record<string, string | undefined> = {
+    product_id: params.product_id,
+  };
+
+  // Добавляем динамические фильтры
+  Object.entries(params).forEach(([key, value]) => {
+    if (key !== 'product_id') {
+      if (Array.isArray(value)) {
+        // Для массивов добавляем как JSON в параметр filters
+        if (!qp.filters) {
+          qp.filters = JSON.stringify({ [key]: value });
+        } else {
+          try {
+            const existingFilters = JSON.parse(qp.filters);
+            existingFilters[key] = value;
+            qp.filters = JSON.stringify(existingFilters);
+          } catch (e) {
+            qp.filters = JSON.stringify({ [key]: value });
+          }
+        }
+      } else if (typeof value === 'string') {
+        qp[key] = value;
+      }
+    }
+  });
+
+  const data = await getJson<unknown>("/catalog/offers", qp);
   const arr = z.array(offerSchema).safeParse(data);
   if (!arr.success) throw new Error("Invalid Offer[] payload");
   return arr.data;

@@ -18,21 +18,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     }
     
-    // Обрабатываем JSON фильтры из параметра filters
+    // Передаем фильтры как JSON параметр в Core API
     const filtersParam = req.query.filters;
     if (typeof filtersParam === "string") {
-      try {
-        const filters = JSON.parse(filtersParam);
-        Object.entries(filters).forEach(([key, values]) => {
-          if (Array.isArray(values)) {
-            values.forEach(value => u.searchParams.append(key, String(value)));
-          } else {
-            u.searchParams.set(key, String(values));
-          }
-        });
-      } catch (e) {
-        console.warn('Failed to parse filters:', e);
-      }
+      u.searchParams.set("filters", filtersParam);
     }
     
     return u;

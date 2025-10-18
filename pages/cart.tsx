@@ -5,6 +5,7 @@ import Head from "next/head";
 import { useMemo, useState } from "react";
 import { applyPromo, CartError } from "../lib/cart_server";
 import { useToast } from "../lib/toast";
+import Header from "../components/Header";
 
 export default function CartPage() {
   const { cart, update, remove, clear, isLoading } = useCart();
@@ -17,13 +18,17 @@ export default function CartPage() {
   const finalTotal = Math.max(0, total - discount);
 
   return (
-    <Container>
+    <>
       <Head>
         <title>Корзина — 1sell</title>
         <meta name="description" content="Содержимое вашей корзины" />
         <link rel="canonical" href="/cart" />
       </Head>
-      <h1>Корзина</h1>
+      
+      <Header />
+      
+      <Container>
+        <h1>Корзина</h1>
       {items.length === 0 ? (
         <p>Корзина пуста</p>
       ) : (
@@ -103,6 +108,7 @@ export default function CartPage() {
           </div>
         </div>
       )}
-    </Container>
+      </Container>
+    </>
   );
 }

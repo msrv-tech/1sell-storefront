@@ -6,6 +6,7 @@ import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_server";
+import Header from "../components/Header";
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
@@ -103,8 +104,11 @@ export default function AccountPage() {
 
   if (!session) {
     return (
-      <div style={{ maxWidth: 600, margin: "0 auto", padding: 16 }}>
-        <h1>Вход / Регистрация</h1>
+      <>
+        <Header />
+        
+        <div style={{ maxWidth: 600, margin: "0 auto", padding: 16 }}>
+          <h1>Вход / Регистрация</h1>
         <p style={{ color: '#555', marginTop: 4 }}>Введите email; при отсутствии аккаунта он будет создан.</p>
         <form onSubmit={login}>
           <label htmlFor="email-input" style={{ display: "none" }}>Email</label>
@@ -126,13 +130,17 @@ export default function AccountPage() {
             }
           }}>Войти через VK</button>
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+    <>
+      <Header />
+      
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h1>Личный кабинет</h1>
         <button onClick={logout}>Выйти</button>
       </div>
@@ -208,7 +216,8 @@ export default function AccountPage() {
           </li>
         ))}
       </ul>
-    </div>
+      </div>
+    </>
   );
 }
 

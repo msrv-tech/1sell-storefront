@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
 import { useToast } from "../lib/toast";
 import { useI18n } from "../lib/i18n";
-import { listCatalogProducts, Product, Category } from "../lib/api";
+import { listCatalogProducts, listCatalogOffers, Product, Category, Offer } from "../lib/api";
 import { isProductInCategory } from "../lib/category-utils";
 
 const fetcher = async (key: string) => {
@@ -25,15 +25,17 @@ const fetcher = async (key: string) => {
 
   // Добавляем динамические фильтры из URL
   const filtersParam = url.searchParams.get('filters');
+  let filters: Record<string, string[]> = {};
   if (filtersParam) {
     try {
-      const filters = JSON.parse(filtersParam);
+      filters = JSON.parse(filtersParam);
       Object.assign(params, filters);
     } catch (e) {
       console.warn('Failed to parse filters from URL:', e);
     }
   }
 
+  // Используем серверную фильтрацию через API
   return await listCatalogProducts(params);
 };
 
@@ -125,42 +127,8 @@ export default function HomePage() {
   const { add } = useCart();
   const { t } = useI18n();
 
-  // Клиентская фильтрация товаров
-  const filteredItems = useMemo(() => {
-    if (Object.keys(dynamicFilters).length === 0) {
-      return items;
-    }
-
-    return items.filter(item => {
-      // Простая фильтрация по атрибутам товара
-      for (const [filterName, filterValues] of Object.entries(dynamicFilters)) {
-        if (filterValues.length === 0) continue;
-        
-        // Специальная обработка для фильтра категорий
-        if (filterName === 'category') {
-          const matchesCategory = filterValues.some(categoryCode => 
-            isProductInCategory(item, categoryCode)
-          );
-          if (!matchesCategory) return false;
-          continue;
-        }
-        
-        // Проверяем атрибуты товара
-        const itemValue = item.attributes?.[filterName];
-        if (itemValue && !filterValues.includes(String(itemValue))) {
-          return false;
-        }
-        
-        // Для демо: если атрибуты не найдены, пропускаем фильтр
-        // (в реальном проекте товары должны иметь соответствующие атрибуты)
-        if (!itemValue) {
-          // Показываем все товары, если атрибут не найден
-          continue;
-        }
-      }
-      return true;
-    });
-  }, [items, dynamicFilters]);
+  // Фильтрация теперь происходит на сервере через API
+  const filteredItems = items;
 
   const start = (page - 1) * pageSize;
   const end = start + pageSize;

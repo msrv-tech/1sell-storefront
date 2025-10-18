@@ -246,9 +246,11 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         )}
       </div>
       
-      {facets && Object.entries(facets.facets).map(([facetName, values]) => 
-        renderFacetFilter(facetName, values)
-      )}
+      {facets && Object.entries(facets.facets)
+        .filter(([facetName]) => facetName !== 'category') // Исключаем категории из фасетов
+        .map(([facetName, values]) => 
+          renderFacetFilter(facetName, values)
+        )}
     </div>
   );
 };

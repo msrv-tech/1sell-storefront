@@ -56,10 +56,13 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
 
   const treeCategories = buildTree(categories);
 
-  const renderCategory = (category: Category & { children: Category[] }, level: number = 0) => {
+  const renderCategory = (category: Category & { children: Category[] }, level: number = 0, parentPath: string = '') => {
     const hasChildren = category.children && category.children.length > 0;
     const isExpanded = expandedCategories.has(category.id);
     const isActive = isCategoryActive(category);
+    
+    // Формируем иерархический путь для ссылки
+    const categoryPath = parentPath ? `${parentPath}/${category.code}` : category.code;
 
     return (
       <div key={category.id} style={{ marginLeft: level * 16 }}>
@@ -92,7 +95,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
           {!hasChildren && <div style={{ width: 24 }} />}
           
           <Link 
-            href={`/catalog/${category.code}`}
+            href={`/catalog/${categoryPath}`}
             style={{
               textDecoration: 'none',
               color: isActive ? '#2563eb' : '#374151',
@@ -108,7 +111,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
         
         {hasChildren && isExpanded && (
           <div style={{ marginTop: 4 }}>
-            {category.children.map(child => renderCategory(child, level + 1))}
+            {category.children.map(child => renderCategory(child, level + 1, categoryPath))}
           </div>
         )}
       </div>
@@ -128,7 +131,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
       </h3>
       
       <div style={{ maxHeight: 400, overflowY: 'auto' }}>
-        {treeCategories.map(category => renderCategory(category))}
+        {treeCategories.map(category => renderCategory(category, 0, ''))}
       </div>
     </div>
   );

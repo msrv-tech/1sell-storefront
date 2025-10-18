@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listOrdersDelta, Order } from "../lib/api";
 import { getSession } from "../lib/session";
 import { useRouter } from "next/router";
+import Header from "../components/Header";
 
 export default function OrdersDeltaPage() {
   const router = useRouter();
@@ -34,8 +35,11 @@ export default function OrdersDeltaPage() {
   }, [router]);
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
-      <h1>Дельта заказов</h1>
+    <>
+      <Header />
+      
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
+        <h1>Дельта заказов</h1>
       <button onClick={loadMore} disabled={loading} style={{ marginBottom: 12 }}>
         {loading ? "Загрузка..." : "Загрузить ещё"}
       </button>
@@ -47,7 +51,8 @@ export default function OrdersDeltaPage() {
           </li>
         ))}
       </ul>
-    </div>
+      </div>
+    </>
   );
 }
 

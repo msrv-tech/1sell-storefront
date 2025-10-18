@@ -3,6 +3,7 @@ import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
 import { getSession } from "../lib/session";
+import Header from "../components/Header";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -166,8 +167,11 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
-      <h1>Чекаут</h1>
+    <>
+      <Header />
+      
+      <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
+        <h1>Чекаут</h1>
       {!loggedIn && (
         <div style={{ marginBottom: 8, color: '#6b7280' }}>Вы не авторизованы. Можно оформить гостевой заказ; войдите для привязки к аккаунту.</div>
       )}
@@ -252,7 +256,8 @@ export default function CheckoutPage() {
       {result && (
         <pre style={{ marginTop: 12, background: "#f7f7f7", padding: 12 }}>{JSON.stringify(result, null, 2)}</pre>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
