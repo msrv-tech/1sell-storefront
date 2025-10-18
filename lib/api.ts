@@ -3,27 +3,32 @@ import fetch from "cross-fetch";
 import { getSession, setSession } from './session'
 
 export const productSchema = z
-  .object({
-    id: z.string().optional(),
-    external_id: z.string().optional(),
-    title: z.string(),
-    description: z.string().optional(),
-    brand: z.string().optional(),
-    category: z.string().optional(),
-    // Будем терпимее к значениям изображений (относительные пути/невалидные URL)
-    images: z.array(z.string()).optional(),
-    // Новое поле primary_image_url из медиа-системы
-    primary_image_url: z.string().optional().nullable(),
-    attributes: z.record(z.any()).optional(),
-    // Бэкенд иногда присылает null — допускаем
-    updated_at: z.string().optional().nullable(),
-    // Новое поле min_price из контракта 0.1.8
-    min_price: z.object({
-      amount: z.number(),
-      currency: z.string().default('RUB'),
-    }).optional().nullable(),
-  })
-  .passthrough();
+      .object({
+        id: z.string().optional(),
+        external_id: z.string().optional(),
+        title: z.string(),
+        description: z.string().optional(),
+        brand: z.string().optional(),
+        category: z.string().optional().nullable(),
+        // Новое поле из обновленного контракта
+        primary_category_path: z.string().optional().nullable(),
+        // Новые поля для иерархических категорий
+        parent_category: z.string().optional().nullable(),
+        category_path: z.array(z.string()).optional(),
+        // Будем терпимее к значениям изображений (относительные пути/невалидные URL)
+        images: z.array(z.string()).optional(),
+        // Новое поле primary_image_url из медиа-системы
+        primary_image_url: z.string().optional().nullable(),
+        attributes: z.record(z.any()).optional(),
+        // Бэкенд иногда присылает null — допускаем
+        updated_at: z.string().optional().nullable(),
+        // Новое поле min_price из контракта 0.1.8
+        min_price: z.object({
+          amount: z.number(),
+          currency: z.string().default('RUB'),
+        }).optional().nullable(),
+      })
+      .passthrough();
 
 export type Product = z.infer<typeof productSchema>;
 
@@ -81,6 +86,27 @@ export const facetsSchema = z.object({
 
 export type FacetValue = z.infer<typeof facetValueSchema>;
 export type Facets = z.infer<typeof facetsSchema>;
+
+// Схемы для иерархических категорий
+export const categorySchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  title: z.string(),
+  description: z.string().optional(),
+  parent_id: z.string().nullable(),
+  level: z.number(),
+  path: z.string(),
+  sort_order: z.number().optional(),
+  is_active: z.boolean().optional(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+
+export type Category = z.infer<typeof categorySchema>;
+
+export const categoriesSchema = z.array(categorySchema);
+
+export type Categories = Category[];
 
 // Use Next.js API route as proxy to avoid CORS in browser
 const BASE_URL = typeof window === "undefined"
@@ -230,6 +256,17 @@ export async function getCatalogFacets(params: { category?: string; q?: string; 
   const data = await getJson<unknown>("/catalog/facets", params);
   const parsed = facetsSchema.safeParse(data);
   if (!parsed.success) throw new Error("Invalid Facets payload");
+  return parsed.data;
+}
+
+export async function getCatalogCategories(params: { parent_id?: string; level?: number } = {}): Promise<Categories> {
+  const stringParams: Record<string, string | undefined> = {};
+  if (params.parent_id) stringParams.parent_id = params.parent_id;
+  if (params.level !== undefined) stringParams.level = String(params.level);
+  
+  const data = await getJson<unknown>("/catalog/categories", stringParams);
+  const parsed = categoriesSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Invalid Categories payload");
   return parsed.data;
 }
 

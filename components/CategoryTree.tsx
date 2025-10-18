@@ -1,0 +1,137 @@
+import React, { useState } from 'react';
+import Link from 'next/link';
+import type { Category } from '../lib/api';
+
+interface CategoryTreeProps {
+  categories: Category[];
+  currentPath?: string[];
+  onCategorySelect?: (category: Category) => void;
+  style?: React.CSSProperties;
+}
+
+const CategoryTree: React.FC<CategoryTreeProps> = ({ 
+  categories, 
+  currentPath = [], 
+  onCategorySelect,
+  style 
+}) => {
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+
+  const toggleExpanded = (categoryId: string) => {
+    const newExpanded = new Set(expandedCategories);
+    if (newExpanded.has(categoryId)) {
+      newExpanded.delete(categoryId);
+    } else {
+      newExpanded.add(categoryId);
+    }
+    setExpandedCategories(newExpanded);
+  };
+
+  const isCategoryActive = (category: Category) => {
+    return currentPath.includes(category.code);
+  };
+
+  // Строим дерево из плоского списка
+  const buildTree = (categories: Category[]): Category[] => {
+    const categoryMap = new Map<string, Category & { children: Category[] }>();
+    const rootCategories: (Category & { children: Category[] })[] = [];
+
+    // Создаем карту категорий с пустыми массивами children
+    categories.forEach(cat => {
+      categoryMap.set(cat.id, { ...cat, children: [] });
+    });
+
+    // Строим дерево
+    categories.forEach(cat => {
+      const categoryWithChildren = categoryMap.get(cat.id)!;
+      if (cat.parent_id && categoryMap.has(cat.parent_id)) {
+        categoryMap.get(cat.parent_id)!.children.push(categoryWithChildren);
+      } else {
+        rootCategories.push(categoryWithChildren);
+      }
+    });
+
+    return rootCategories;
+  };
+
+  const treeCategories = buildTree(categories);
+
+  const renderCategory = (category: Category & { children: Category[] }, level: number = 0) => {
+    const hasChildren = category.children && category.children.length > 0;
+    const isExpanded = expandedCategories.has(category.id);
+    const isActive = isCategoryActive(category);
+
+    return (
+      <div key={category.id} style={{ marginLeft: level * 16 }}>
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          padding: '8px 12px',
+          borderRadius: 6,
+          backgroundColor: isActive ? '#eff6ff' : 'transparent',
+          border: isActive ? '1px solid #2563eb' : '1px solid transparent',
+          marginBottom: 2
+        }}>
+          {hasChildren && (
+            <button
+              onClick={() => toggleExpanded(category.id)}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: '4px',
+                marginRight: 8,
+                fontSize: 12,
+                color: '#6b7280'
+              }}
+            >
+              {isExpanded ? '▼' : '▶'}
+            </button>
+          )}
+          
+          {!hasChildren && <div style={{ width: 24 }} />}
+          
+          <Link 
+            href={`/catalog/${category.code}`}
+            style={{
+              textDecoration: 'none',
+              color: isActive ? '#2563eb' : '#374151',
+              fontWeight: isActive ? 600 : 400,
+              fontSize: 14,
+              flex: 1
+            }}
+            onClick={() => onCategorySelect?.(category)}
+          >
+            {category.title}
+          </Link>
+        </div>
+        
+        {hasChildren && isExpanded && (
+          <div style={{ marginTop: 4 }}>
+            {category.children.map(child => renderCategory(child, level + 1))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ ...style }}>
+      <h3 style={{ 
+        fontSize: 16, 
+        fontWeight: 600, 
+        marginBottom: 16, 
+        color: '#111827',
+        padding: '0 12px'
+      }}>
+        Категории
+      </h3>
+      
+      <div style={{ maxHeight: 400, overflowY: 'auto' }}>
+        {treeCategories.map(category => renderCategory(category))}
+      </div>
+    </div>
+  );
+};
+
+export default CategoryTree;

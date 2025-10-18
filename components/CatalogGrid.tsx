@@ -1,6 +1,7 @@
 import React from "react";
 import type { Product } from "../lib/api";
 import SafeImage from "./Image";
+import { getProductCategoryDisplay } from "../lib/category-utils";
 
 type Props = {
   products: Product[];
@@ -49,9 +50,10 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
                       {(p as any).brand}
                     </div>
                   )}
-                  {(p as any).category && (
+                  {/* Отображаем категорию товара */}
+                  {getProductCategoryDisplay(p) && (
                     <div style={{ color: "#9ca3af", fontSize: 12, marginBottom: 8 }}>
-                      {(p as any).category}
+                      {getProductCategoryDisplay(p)}
                     </div>
                   )}
                   {typeof priceAmount === 'number' && (

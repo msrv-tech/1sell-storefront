@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { getCatalogFacets, Facets } from '../lib/api';
+import { getCatalogFacets, getCatalogCategories, Facets, Category } from '../lib/api';
+import CategoryTree from './CategoryTree';
 
 interface SidebarFiltersProps {
   category?: string;
@@ -8,6 +9,7 @@ interface SidebarFiltersProps {
   priceMin?: string;
   priceMax?: string;
   onFiltersChange: (filters: Record<string, string[]>) => void;
+  onCategorySelect?: (category: Category) => void;
   initialFilters?: Record<string, string[]>;
   className?: string;
   style?: React.CSSProperties;
@@ -20,18 +22,25 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
   priceMin,
   priceMax,
   onFiltersChange,
+  onCategorySelect,
   initialFilters = {},
   className = '',
   style = {}
 }) => {
   const [facets, setFacets] = useState<Facets | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<Record<string, string[]>>(initialFilters);
 
   useEffect(() => {
-    const loadFacets = async () => {
+    const loadData = async () => {
       setLoading(true);
       try {
+        // Загружаем категории
+        const categoriesData = await getCatalogCategories();
+        setCategories(categoriesData);
+
+        // Загружаем фасеты
         const params: any = {};
         if (category) params.category = category;
         if (searchQuery) params.q = searchQuery;
@@ -49,7 +58,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         const facetsData = await getCatalogFacets(params);
         setFacets(facetsData);
       } catch (error) {
-        console.error('Failed to load facets:', error);
+        console.error('Failed to load data:', error);
         // Fallback для демо
         setFacets({
           facets: {
@@ -72,7 +81,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
       }
     };
 
-    loadFacets();
+    loadData();
   }, [category, searchQuery, brand, priceMin, priceMax, filters]);
 
   const handleFilterChange = (facetName: string, value: string, checked: boolean) => {
@@ -205,6 +214,17 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
 
   return (
     <div className={`sf-sidebar-filters ${className}`} style={{ ...style }}>
+      {/* Дерево категорий */}
+      {categories.length > 0 && (
+        <div style={{ marginBottom: 24 }}>
+          <CategoryTree 
+            categories={categories}
+            currentPath={category ? [category] : []}
+            onCategorySelect={onCategorySelect}
+          />
+        </div>
+      )}
+
       <div style={{ marginBottom: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: '#111827' }}>
           Фильтры
@@ -226,7 +246,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         )}
       </div>
       
-      {Object.entries(facets.facets).map(([facetName, values]) => 
+      {facets && Object.entries(facets.facets).map(([facetName, values]) => 
         renderFacetFilter(facetName, values)
       )}
     </div>

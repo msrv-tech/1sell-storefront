@@ -7,7 +7,8 @@ import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
 import { useToast } from "../lib/toast";
 import { useI18n } from "../lib/i18n";
-import { listCatalogProducts, Product } from "../lib/api";
+import { listCatalogProducts, Product, Category } from "../lib/api";
+import { isProductInCategory } from "../lib/category-utils";
 
 const fetcher = async (key: string) => {
   const url = new URL(key);
@@ -108,11 +109,17 @@ export default function HomePage() {
     }
   }, [error, show]);
 
-  // Обработчик для динамических фильтров
-  const handleDynamicFiltersChange = (filters: Record<string, string[]>) => {
-    setDynamicFilters(filters);
-    setPage(1); // Сбрасываем на первую страницу при изменении фильтров
-  };
+      // Обработчик для динамических фильтров
+      const handleDynamicFiltersChange = (filters: Record<string, string[]>) => {
+        setDynamicFilters(filters);
+        setPage(1); // Сбрасываем на первую страницу при изменении фильтров
+      };
+
+      // Обработчик для выбора категории
+      const handleCategorySelect = (category: Category) => {
+        setCategory(category.code);
+        setPage(1); // Сбрасываем на первую страницу при выборе категории
+      };
 
   const items = data || [];
   const { add } = useCart();
@@ -128,6 +135,15 @@ export default function HomePage() {
       // Простая фильтрация по атрибутам товара
       for (const [filterName, filterValues] of Object.entries(dynamicFilters)) {
         if (filterValues.length === 0) continue;
+        
+        // Специальная обработка для фильтра категорий
+        if (filterName === 'category') {
+          const matchesCategory = filterValues.some(categoryCode => 
+            isProductInCategory(item, categoryCode)
+          );
+          if (!matchesCategory) return false;
+          continue;
+        }
         
         // Проверяем атрибуты товара
         const itemValue = item.attributes?.[filterName];
@@ -193,22 +209,23 @@ export default function HomePage() {
         <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 32 }}>
           {/* Левая панель - фильтры */}
           <aside>
-            <SidebarFilters
-              category={category}
-              searchQuery={q}
-              brand={brand}
-              priceMin={priceMin}
-              priceMax={priceMax}
-              onFiltersChange={handleDynamicFiltersChange}
-              initialFilters={dynamicFilters}
-              style={{
-                backgroundColor: '#f9fafb',
-                padding: 20,
-                borderRadius: 8,
-                position: 'sticky',
-                top: 100
-              }}
-            />
+                <SidebarFilters
+                  category={category}
+                  searchQuery={q}
+                  brand={brand}
+                  priceMin={priceMin}
+                  priceMax={priceMax}
+                  onFiltersChange={handleDynamicFiltersChange}
+                  onCategorySelect={handleCategorySelect}
+                  initialFilters={dynamicFilters}
+                  style={{
+                    backgroundColor: '#f9fafb',
+                    padding: 20,
+                    borderRadius: 8,
+                    position: 'sticky',
+                    top: 100
+                  }}
+                />
           </aside>
           
           {/* Правая панель - товары */}
