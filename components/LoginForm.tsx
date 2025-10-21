@@ -10,10 +10,10 @@ interface LoginFormProps {
   onClose?: () => void
 }
 
-type LoginMethod = 'email' | 'password' | 'otp' | 'google' | 'vk'
+type LoginMethod = 'password' | 'otp' | 'google' | 'vk'
 
 const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
-  const [method, setMethod] = useState<LoginMethod>('email')
+  const [method, setMethod] = useState<LoginMethod>('otp')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
@@ -112,26 +112,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
     }
   }
 
-  const handleEmailLogin = async () => {
-    if (!emailValid) {
-      show({ type: 'error', text: 'Введите корректный email' })
-      return
-    }
-
-    const session: Session = { email }
-    setSession(session)
-    onLogin(session)
-    show({ type: 'success', text: 'Вход выполнен' })
-    
-    // Объединяем корзину гостя с пользователем
-    try {
-      await mergeCartWithUser(email)
-    } catch (error) {
-      console.warn('Failed to merge cart with user:', error)
-    }
-    
-    onClose?.()
-  }
 
   const handlePasswordLogin = async () => {
     if (!emailValid) {
@@ -276,25 +256,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
           padding: 4,
           borderRadius: 8
         }}>
-          {authConfig?.auth_mode === 'otp' || authConfig?.auth_mode === 'both' ? (
-            <button
-              onClick={() => setMethod('email')}
-              style={{
-                flex: 1,
-                padding: '8px 12px',
-                border: 'none',
-                borderRadius: 6,
-                background: method === 'email' ? 'white' : 'transparent',
-                color: method === 'email' ? '#111827' : '#6b7280',
-                fontSize: 14,
-                fontWeight: method === 'email' ? 500 : 400,
-                cursor: 'pointer',
-                boxShadow: method === 'email' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
-              }}
-            >
-              Email
-            </button>
-          ) : null}
           {authConfig?.auth_mode === 'password' || authConfig?.auth_mode === 'both' ? (
             <button
               onClick={() => setMethod('password')}
@@ -330,7 +291,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
                 boxShadow: method === 'otp' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none'
               }}
             >
-              OTP
+              Код
             </button>
           ) : null}
         </div>
@@ -443,26 +404,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
 
       {/* Кнопки действий */}
       <div style={{ marginBottom: 16 }}>
-        {method === 'email' ? (
-          <button
-            onClick={handleEmailLogin}
-            disabled={!emailValid || loading}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              backgroundColor: emailValid ? '#2563eb' : '#9ca3af',
-              color: 'white',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 16,
-              fontWeight: 500,
-              cursor: emailValid ? 'pointer' : 'not-allowed',
-              transition: 'background-color 0.2s'
-            }}
-          >
-            {loading ? 'Вход...' : 'Войти'}
-          </button>
-        ) : method === 'password' ? (
+        {method === 'password' ? (
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={isRegistering ? handlePasswordRegister : handlePasswordLogin}
