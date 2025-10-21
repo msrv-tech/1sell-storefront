@@ -33,37 +33,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (error) {
     console.error('Facets API error:', error);
     
-    // Fallback для демо
-    res.status(200).json({
-      facets: {
-        color: [
-          { value: "Черный", count: 7 },
-          { value: "Серый", count: 3 },
-          { value: "Синий", count: 7 }
-        ],
-        size: [
-          { value: "XS", count: 2 },
-          { value: "S", count: 3 },
-          { value: "M", count: 3 },
-          { value: "L", count: 3 },
-          { value: "XL", count: 1 },
-          { value: "26", count: 1 },
-          { value: "28", count: 1 },
-          { value: "30", count: 1 },
-          { value: "32", count: 1 },
-          { value: "36", count: 1 },
-          { value: "38", count: 1 },
-          { value: "40", count: 1 },
-          { value: "41", count: 1 },
-          { value: "42", count: 1 },
-          { value: "43", count: 1 },
-          { value: "44", count: 1 },
-          { value: "104", count: 2 },
-          { value: "110", count: 2 },
-          { value: "116", count: 2 },
-          { value: "122", count: 2 }
-        ]
-      }
+    // В продакшене возвращаем ошибку, если Core API недоступен
+    res.status(503).json({ 
+      error: 'Facets service unavailable',
+      message: 'Unable to fetch facets from core API'
     });
   }
 }

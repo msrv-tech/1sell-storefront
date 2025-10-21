@@ -5,11 +5,32 @@ import { getProductCategoryDisplay } from "../lib/category-utils";
 
 type Props = {
   products: Product[];
-  onAdd: (productId: string, title: string, price?: number) => void;
-  t: (key: string) => string;
+  onAddToCart?: (product: Product) => void;
+  onAdd?: (productId: string, title: string, price?: number) => void;
+  isLoading?: boolean;
 };
 
-export default function CatalogGrid({ products, onAdd, t }: Props) {
+export default function CatalogGrid({ products, onAddToCart, onAdd, isLoading }: Props) {
+  // Функция для обработки добавления в корзину
+  const handleAddToCart = (product: Product) => {
+    if (onAddToCart) {
+      onAddToCart(product);
+    } else if (onAdd) {
+      const id = (product as any).id || (product as any).external_id || "";
+      const title = (product as any).title || "";
+      const priceAmount = product.min_price?.amount;
+      onAdd(id, title, priceAmount);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div style={{ textAlign: 'center', padding: 40 }}>
+        <div>Загрузка товаров...</div>
+      </div>
+    );
+  }
+
   return (
         <ul style={{ listStyle: "none", padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 20 }}>
       {products.map((p) => {
@@ -64,7 +85,7 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
                 </a>
                 <div style={{ marginTop: 12 }}>
                   <button 
-                    onClick={() => onAdd(id, (p as any).title, priceAmount)}
+                    onClick={() => handleAddToCart(p)}
                     style={{
                       width: '100%',
                       padding: '12px 16px',
@@ -80,7 +101,7 @@ export default function CatalogGrid({ products, onAdd, t }: Props) {
                     onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#1d4ed8'}
                     onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#2563eb'}
                   >
-                    {t("add_to_cart")}
+                    В корзину
                     {typeof priceAmount === 'number' && ` — ${priceAmount.toLocaleString('ru-RU')} ${currency}`}
                   </button>
                 </div>

@@ -11,34 +11,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'Invalid email' })
   }
 
+  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+
   try {
-    // Генерируем OTP код (6 цифр)
-    const otp = Math.floor(100000 + Math.random() * 900000).toString()
-    
-    // В реальном приложении здесь был бы вызов email сервиса
-    // Для демо просто логируем код
-    console.log(`OTP для ${email}: ${otp}`)
-    
-    // Сохраняем OTP в памяти (в продакшене использовать Redis или БД)
-    if (!global.otpStore) {
-      global.otpStore = new Map()
+    // Проксируем запрос отправки OTP в Core API
+    const response = await fetch(`${coreApiBase}/api/auth/otp/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      return res.status(response.status).json({ 
+        error: errorData.message || 'Failed to send OTP' 
+      })
     }
-    
-    global.otpStore.set(email, {
-      code: otp,
-      expires: Date.now() + 5 * 60 * 1000, // 5 минут
-      attempts: 0
-    })
 
-    // Эмулируем отправку email
-    await new Promise(resolve => setTimeout(resolve, 1000))
-
-    res.status(200).json({ 
-      success: true, 
-      message: 'OTP код отправлен на email',
-      // В демо режиме показываем код (убрать в продакшене!)
-      demo_otp: process.env.NODE_ENV === 'development' ? otp : undefined
-    })
+    const data = await response.json()
+    res.status(200).json(data)
   } catch (error) {
     console.error('OTP send error:', error)
     res.status(500).json({ error: 'Failed to send OTP' })

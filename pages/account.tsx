@@ -69,7 +69,9 @@ export default function AccountPage() {
       setSess(s);
       show({ type: 'success', text: `Вход через ${oauthProvider === 'google' ? 'Google' : 'VK'} выполнен` });
       // merge guest cart → user
-      mergeCartWithUser(oauthEmail).catch(() => {});
+      mergeCartWithUser(oauthEmail).catch((error) => {
+        console.warn('Failed to merge cart with user:', error);
+      });
       usp.delete('oauth_email');
       usp.delete('oauth_provider');
       const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;

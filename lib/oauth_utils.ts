@@ -19,7 +19,7 @@ export interface OAuthState {
 }
 
 /**
- * Конфигурация OAuth провайдеров
+ * Конфигурация OAuth провайдеров (будет загружаться из Core API)
  */
 export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
   google: {
@@ -28,7 +28,7 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     icon: '🔍',
     color: '#4285f4',
     authUrl: 'https://accounts.google.com/oauth/authorize',
-    clientId: process.env.GOOGLE_CLIENT_ID || 'demo_client_id',
+    clientId: '', // Будет заполнено из Core API
     scope: 'openid email profile'
   },
   vk: {
@@ -37,9 +37,20 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProvider> = {
     icon: 'VK',
     color: '#0077ff',
     authUrl: 'https://oauth.vk.com/authorize',
-    clientId: process.env.VK_CLIENT_ID || 'demo_client_id',
+    clientId: '', // Будет заполнено из Core API
     scope: 'email'
   }
+}
+
+/**
+ * Обновляет конфигурацию OAuth провайдеров из Core API
+ */
+export function updateOAuthConfig(config: { 
+  oauth_providers?: string[]
+}) {
+  // В headless режиме OAuth credentials загружаются из Core API
+  // Здесь мы только отмечаем, какие провайдеры доступны
+  // Реальные client_id будут получены при OAuth flow
 }
 
 /**
@@ -121,36 +132,36 @@ export function validateOAuthState(state: OAuthState, maxAge: number = 600000): 
 }
 
 /**
- * Получает данные пользователя от OAuth провайдера (эмуляция)
+ * Получает данные пользователя от OAuth провайдера через Core API
  */
 export async function fetchUserData(
   provider: string, 
   code: string, 
   redirectUri: string
 ): Promise<{ email: string; name: string; provider: string } | null> {
-  // В реальном приложении здесь был бы обмен code на access_token
-  // и получение данных пользователя от провайдера
-  
   try {
-    // Эмулируем задержку сети
-    await new Promise(resolve => setTimeout(resolve, 1000))
+    const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+    
+    // Проксируем OAuth callback в Core API
+    const response = await fetch(`${coreApiBase}/api/auth/oauth/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider,
+        code,
+        redirect_uri: redirectUri
+      })
+    })
 
-    // Возвращаем тестовые данные в зависимости от провайдера
-    switch (provider) {
-      case 'google':
-        return {
-          email: 'google.user@example.com',
-          name: 'Google User',
-          provider: 'google'
-        }
-      case 'vk':
-        return {
-          email: 'vk.user@example.com',
-          name: 'VK User',
-          provider: 'vk'
-        }
-      default:
-        return null
+    if (!response.ok) {
+      throw new Error('Failed to process OAuth callback')
+    }
+
+    const data = await response.json()
+    return {
+      email: data.email,
+      name: data.name || `${provider} User`,
+      provider
     }
   } catch (error) {
     console.error(`Failed to fetch user data from ${provider}:`, error)

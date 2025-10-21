@@ -40,7 +40,7 @@ export function middleware(request: NextRequest) {
   const sessionToken = request.cookies.get('session_token')?.value
 
   // В реальном приложении здесь была бы проверка JWT токена
-  // Для демо просто проверяем наличие токена
+  // Проверяем наличие токена аутентификации
   if (!sessionToken && pathname.startsWith('/orders')) {
     // Редиректим на страницу входа
     const loginUrl = new URL('/account', request.url)

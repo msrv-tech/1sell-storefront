@@ -1,15 +1,172 @@
-Интеграция плана в рабочее репо
+# 1sell Headless Storefront
 
-Скопируйте файлы из этого каталога в корень рабочего репозитория:
+Это headless фронтенд для интернет-магазина 1sell, который работает исключительно с Core API и не хранит собственные данные.
 
-- docs/plan.md — список шагов (YAML-блоки)
-- docs/.planstate.json — состояние выполнения
-- scripts/continue_by_plan.py — выбор следующего шага и генерация задачи
-- .cursor/rules.md — правила для Cursor (только локальная реализация по шагу)
-- Makefile фрагменты — цели plan.next и verify
+## 🎯 Архитектура
 
-Далее:
-1) В чате Cursor пишите: «продолжай реализацию по плану docs/plan.md»
-2) Либо запускайте: make plan.next, затем следуйте docs/tasks/PLAN-XXXX.md
+### Headless подход
+- **Нет локальной базы данных** - все данные хранятся в Core API
+- **Нет локального хранения пользователей** - аутентификация через Core API
+- **Нет локальной корзины** - корзина управляется Core API
+- **Только токены и сессии** - минимальное хранение для работы с Core API
 
+### Что хранится локально
+- `sf_session_v1` - токен аутентификации пользователя
+- `sf_cart_id` - ID корзины для связи с Core API
+- `sf_favorites` - избранные товары (опционально)
 
+## 🚀 Быстрый старт
+
+### 1. Установка зависимостей
+```bash
+npm install
+```
+
+### 2. Настройка переменных окружения
+Скопируйте `env.headless.example` в `.env.local`:
+```bash
+cp env.headless.example .env.local
+```
+
+**Обязательные переменные:**
+- `CORE_API_BASE_URL` - URL Core API
+
+**Конфигурация из Core API:**
+- OAuth credentials (Google, VK) загружаются автоматически через `/meta/auth-config`
+- Настройки аутентификации (OTP, пароли) приходят из Core API
+- Никаких локальных переменных окружения для OAuth не требуется
+
+### 3. Запуск
+```bash
+npm run dev
+```
+
+## 📋 Функциональность
+
+### ✅ Реализовано
+- **Аутентификация**: Email/пароль, OTP, OAuth (Google, VK) - все через Core API
+- **Каталог товаров**: Проксирование запросов в Core API
+- **Корзина**: Управление через Core API
+- **Профиль пользователя**: Данные из Core API
+- **Поиск и фильтрация**: Проксирование в Core API
+
+### 🔧 Технические особенности
+- **Next.js 14** с App Router
+- **TypeScript** для типизации
+- **SWR** для кэширования данных
+- **Проксирование API** - все запросы идут в Core API
+- **Минимальное хранение** - только токены и ID корзины
+- **Конфигурация из Core API** - все настройки загружаются динамически
+- **Headless архитектура** - никаких локальных переменных окружения
+
+## 🛠 API Endpoints
+
+Все API endpoints являются прокси к Core API:
+
+### Конфигурация
+- `GET /api/meta/auth-config` → `GET {CORE_API}/meta/auth-config` (кэш 60с)
+
+### Аутентификация
+- `POST /api/auth/password` → `POST {CORE_API}/api/auth/login|register`
+- `POST /api/auth/otp/send` → `POST {CORE_API}/api/auth/otp/send`
+- `POST /api/auth/otp/verify` → `POST {CORE_API}/api/auth/otp/verify`
+- `GET /api/auth/google/start` → OAuth redirect
+- `GET /api/auth/google/callback` → `POST {CORE_API}/api/auth/oauth/callback`
+
+### Каталог
+- `GET /api/catalog/categories` → `GET {CORE_API}/catalog/categories`
+- `GET /api/catalog/products` → `GET {CORE_API}/catalog/products`
+- `GET /api/catalog/facets` → `GET {CORE_API}/catalog/facets`
+
+### Корзина (через Core API напрямую)
+- `POST /api/cart/items` → `POST {CORE_API}/api/cart/items`
+- `DELETE /api/cart/items/:id` → `DELETE {CORE_API}/api/cart/items/:id`
+- `GET /api/cart` → `GET {CORE_API}/api/cart`
+
+## 🔒 Безопасность
+
+### Аутентификация
+- Все запросы аутентификации проксируются в Core API
+- Токены JWT передаются в заголовке `Authorization: Bearer <token>`
+- OAuth интеграция через Core API
+
+### Защита маршрутов
+- Middleware проверяет токены аутентификации
+- Защищенные маршруты требуют валидный токен
+- Редирект на страницу входа при отсутствии токена
+
+## 📊 Мониторинг
+
+### Логирование
+- Все ошибки API логируются
+- Проксирование ошибок от Core API
+- OAuth ошибки детально логируются
+
+### Метрики
+- Время ответа Core API
+- Количество ошибок проксирования
+- Статистика аутентификации
+
+## 🚀 Деплой
+
+### Vercel (рекомендуется)
+```bash
+vercel --prod
+```
+
+### Docker
+```bash
+docker build -t 1sell-headless .
+docker run -p 3000:3000 1sell-headless
+```
+
+### Nginx конфигурация
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+    
+    location / {
+        proxy_pass http://localhost:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+## 🔧 Разработка
+
+### Структура проекта
+```
+├── components/          # React компоненты
+├── lib/                # Утилиты (cart_server, oauth_utils)
+├── pages/              # API routes (прокси к Core API)
+├── public/             # Статические файлы
+└── styles/             # CSS стили
+```
+
+### Основные компоненты
+- `LoginForm` - форма входа/регистрации
+- `CatalogGrid` - сетка товаров
+- `CategoryTree` - дерево категорий
+- `SafeImage` - безопасная загрузка изображений
+- `UserProfile` - профиль пользователя
+
+### API Routes
+Все API routes в `pages/api/` являются прокси к Core API:
+- Валидация входных данных
+- Проксирование запросов
+- Обработка ошибок
+- Передача токенов аутентификации
+
+## 📞 Поддержка
+
+При возникновении проблем:
+1. Проверьте доступность Core API
+2. Убедитесь в правильности переменных окружения
+3. Проверьте токены аутентификации
+4. Обратитесь к документации Core API
+
+## 📄 Лицензия
+
+MIT License - см. файл LICENSE для деталей.
