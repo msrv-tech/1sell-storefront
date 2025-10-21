@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { useCart } from '../lib/cart_context';
 
 interface HeaderProps {
   onSearch?: (query: string) => void;
@@ -9,6 +10,7 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({ onSearch }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
+  const { cart } = useCart();
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +30,10 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
     }
   };
 
+  // Вычисляем количество товаров и сумму
+  const itemCount = cart.items.length;
+  const totalSum = cart.total ?? cart.items.reduce((sum, item) => sum + (item.price || 0) * item.qty, 0);
+
   return (
     <header style={{
       backgroundColor: '#fff',
@@ -43,6 +49,7 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
         padding: '0 16px',
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'space-between',
         gap: 24
       }}>
         {/* Логотип */}
@@ -56,8 +63,8 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
           </div>
         </Link>
 
-        {/* Поиск */}
-        <form onSubmit={handleSearch} style={{ flex: 1, maxWidth: 600 }}>
+        {/* Поиск - по центру */}
+        <form onSubmit={handleSearch} style={{ flex: 1, maxWidth: 600, margin: '0 auto' }}>
           <div style={{ position: 'relative' }}>
             <input
               type="text"
@@ -102,9 +109,32 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
             textDecoration: 'none',
             color: '#374151',
             fontSize: 14,
-            fontWeight: 500
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '8px 12px',
+            borderRadius: 6,
+            backgroundColor: itemCount > 0 ? '#f3f4f6' : 'transparent',
+            transition: 'background-color 0.2s'
           }}>
-            Корзина
+            <span>Корзина</span>
+            {itemCount > 0 && (
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                fontSize: 12,
+                lineHeight: 1.2
+              }}>
+                <span style={{ fontWeight: 600, color: '#2563eb' }}>
+                  {itemCount} {itemCount === 1 ? 'товар' : itemCount < 5 ? 'товара' : 'товаров'}
+                </span>
+                <span style={{ color: '#6b7280' }}>
+                  {totalSum.toLocaleString('ru-RU')} ₽
+                </span>
+              </div>
+            )}
           </Link>
           <Link href="/login" style={{
             textDecoration: 'none',
