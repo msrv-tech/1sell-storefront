@@ -7,11 +7,10 @@ import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_server";
 import Header from "../components/Header";
+import LoginForm from "../components/LoginForm";
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
-  const [email, setEmail] = useState("");
-  const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -34,29 +33,50 @@ export default function AccountPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const usp = new URLSearchParams(window.location.search);
-    const oe = usp.get('oauth_email');
-    if (oe && !session) {
-      const s: Session = { email: oe };
+    const oauthEmail = usp.get('oauth_email');
+    const oauthProvider = usp.get('oauth_provider');
+    const error = usp.get('error');
+    
+    if (error) {
+      let errorMessage = 'Неизвестная ошибка';
+      switch (error) {
+        case 'access_denied':
+          errorMessage = 'Доступ запрещен. Попробуйте еще раз.';
+          break;
+        case 'invalid_request':
+          errorMessage = 'Некорректный запрос. Попробуйте еще раз.';
+          break;
+        case 'oauth_failed':
+          errorMessage = 'Ошибка авторизации через социальную сеть.';
+          break;
+        case 'missing_parameters':
+          errorMessage = 'Отсутствуют необходимые параметры.';
+          break;
+        default:
+          errorMessage = `Ошибка авторизации: ${error}`;
+      }
+      
+      show({ type: 'error', text: errorMessage });
+      usp.delete('error');
+      const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', url);
+      return;
+    }
+    
+    if (oauthEmail && !session) {
+      const s: Session = { email: oauthEmail, token: `oauth_${oauthProvider}_${Date.now()}` };
       setSession(s);
       setSess(s);
-      show({ type: 'success', text: 'Вход через Google выполнен' });
+      show({ type: 'success', text: `Вход через ${oauthProvider === 'google' ? 'Google' : 'VK'} выполнен` });
       // merge guest cart → user
-      mergeCartWithUser(oe).catch(() => {});
+      mergeCartWithUser(oauthEmail).catch(() => {});
       usp.delete('oauth_email');
+      usp.delete('oauth_provider');
       const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;
       window.history.replaceState(null, '', url);
     }
   }, [session, show]);
 
-  async function login(e: React.FormEvent) {
-    e.preventDefault();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { show({ type: 'error', text: 'Неверный email' }); return; }
-    const s: Session = { email };
-    setSession(s);
-    setSess(s);
-    show({ type: 'success', text: 'Вход выполнен' });
-    mergeCartWithUser(email).catch(() => {});
-  }
 
   function logout() {
     setSession(null);
@@ -102,34 +122,25 @@ export default function AccountPage() {
     return () => clearInterval(id);
   }, [tracking, tracker]);
 
+  const handleLogin = (newSession: Session) => {
+    setSess(newSession);
+  };
+
   if (!session) {
     return (
       <>
         <Header />
         
-        <div style={{ maxWidth: 600, margin: "0 auto", padding: 16 }}>
-          <h1>Вход / Регистрация</h1>
-        <p style={{ color: '#555', marginTop: 4 }}>Введите email; при отсутствии аккаунта он будет создан.</p>
-        <form onSubmit={login}>
-          <label htmlFor="email-input" style={{ display: "none" }}>Email</label>
-          <input id="email-input" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: 320, padding: 8, borderColor: email && !emailValid ? '#b00' : undefined }} />
-          <button type="submit" style={{ marginLeft: 8 }} disabled={!emailValid}>Продолжить</button>
-          {!emailValid && email && <div style={{ color: '#b00', marginTop: 6 }}>Введите валидный email</div>}
-        </form>
-        <div style={{ marginTop: 12 }}>
-          <button onClick={() => {
-            if (typeof window !== 'undefined') {
-              const ret = window.location.origin + '/account';
-              window.location.href = '/api/auth/google/start?return=' + encodeURIComponent(ret);
-            }
-          }}>Войти через Google</button>
-          <button style={{ marginLeft: 8 }} onClick={() => {
-            if (typeof window !== 'undefined') {
-              const ret = window.location.origin + '/account';
-              window.location.href = '/api/auth/vk/start?return=' + encodeURIComponent(ret);
-            }
-          }}>Войти через VK</button>
-        </div>
+        <div style={{ 
+          maxWidth: 600, 
+          margin: "0 auto", 
+          padding: 32,
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: '60vh'
+        }}>
+          <LoginForm onLogin={handleLogin} />
         </div>
       </>
     );

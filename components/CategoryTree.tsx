@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import type { Category } from '../lib/api';
 
@@ -16,6 +16,29 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
   style 
 }) => {
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+
+  // Автоматически раскрываем категории, которые содержат активную категорию
+  useEffect(() => {
+    if (currentPath.length > 0) {
+      const newExpanded = new Set(expandedCategories);
+      
+      // Находим все родительские категории для активного пути
+      currentPath.forEach(activeCategoryCode => {
+        const activeCategory = categories.find(cat => cat.code === activeCategoryCode);
+        if (activeCategory) {
+          // Раскрываем всех родителей этой категории
+          let currentParentId = activeCategory.parent_id;
+          while (currentParentId) {
+            newExpanded.add(currentParentId);
+            const parentCategory = categories.find(cat => cat.id === currentParentId);
+            currentParentId = parentCategory?.parent_id || null;
+          }
+        }
+      });
+      
+      setExpandedCategories(newExpanded);
+    }
+  }, [categories, currentPath]);
 
   const toggleExpanded = (categoryId: string) => {
     const newExpanded = new Set(expandedCategories);

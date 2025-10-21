@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from '../lib/cart_context';
+import { getSession, Session } from '../lib/session';
+import UserProfile from './UserProfile';
 
 interface HeaderProps {
   onSearch?: (query: string) => void;
@@ -9,8 +11,20 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ onSearch }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [session, setSession] = useState<Session>(null);
   const router = useRouter();
   const { cart } = useCart();
+
+  // Загружаем сессию при монтировании компонента
+  useEffect(() => {
+    setSession(getSession());
+  }, []);
+
+  // Функция выхода
+  const handleLogout = () => {
+    setSession(null);
+    // Дополнительная логика выхода будет в UserProfile
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,14 +150,22 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
               </div>
             )}
           </Link>
-          <Link href="/login" style={{
-            textDecoration: 'none',
-            color: '#374151',
-            fontSize: 14,
-            fontWeight: 500
-          }}>
-            Войти
-          </Link>
+          {session ? (
+            <UserProfile session={session} onLogout={handleLogout} />
+          ) : (
+            <Link href="/account" style={{
+              textDecoration: 'none',
+              color: '#374151',
+              fontSize: 14,
+              fontWeight: 500,
+              padding: '8px 12px',
+              borderRadius: 6,
+              backgroundColor: '#f3f4f6',
+              transition: 'background-color 0.2s'
+            }}>
+              Войти
+            </Link>
+          )}
         </nav>
       </div>
     </header>
