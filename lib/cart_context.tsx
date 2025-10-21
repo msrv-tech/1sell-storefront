@@ -1,11 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
 import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./cart";
 import { 
-  ensureCartId, 
   serverCartDeleteItem, 
   serverCartLoad, 
-  serverCartSyncItem,
-  CartError 
+  serverCartSyncItem
 } from "./cart_server";
 import { useToast } from "./toast";
 
@@ -28,30 +26,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { setCart(readCart()); }, []);
   useEffect(() => { writeCart(cart); }, [cart]);
   
-  const handleCartError = (error: CartError) => {
-    let message = error.message;
-    let type: 'error' | 'info' | 'success' = 'error';
-
-    switch (error.code) {
-      case 'unauthorized':
-        message = 'Требуется авторизация для работы с корзиной';
-        break;
-      case 'forbidden':
-        message = 'Нет прав для выполнения операции';
-        break;
-      case 'conflict':
-        message = 'Корзина была изменена. Обновите страницу';
-        type = 'info';
-        break;
-      case 'validation':
-        message = error.details?.message || 'Некорректные данные';
-        break;
-      default:
-        message = 'Ошибка при работе с корзиной';
-    }
-
-    show({ type, text: message });
-  };
 
   const loadCartFromServer = useCallback(async () => {
     try {
@@ -69,9 +43,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch (e) {
-      if (e instanceof CartError) {
-        handleCartError(e);
-      }
+      console.error('Failed to load cart from server:', e);
     }
   }, []);
 
@@ -127,18 +99,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         
         show({ type: 'success', text: 'Добавлено в корзину' });
       } catch (e) {
-        if (e instanceof CartError) {
-          handleCartError(e);
-          // Откатываем изменения при ошибке
-          setCart((c) => {
-            const item = c.items.find(i => i.productId === productId);
-            if (item && item.qty > qty) {
-              return setQty(c, productId, item.qty - qty);
-            } else {
-              return removeFromCart(c, productId);
-            }
-          });
-        }
+        console.error('Failed to add item to cart:', e);
+        show({ type: 'error', text: 'Ошибка при добавлении в корзину' });
+        // Откатываем изменения при ошибке
+        setCart((c) => {
+          const item = c.items.find(i => i.productId === productId);
+          if (item && item.qty > qty) {
+            return setQty(c, productId, item.qty - qty);
+          } else {
+            return removeFromCart(c, productId);
+          }
+        });
       } finally {
         setIsLoading(false);
       }
@@ -156,12 +127,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         // Перезагружаем корзину с сервера после успешного удаления
         await loadCartFromServer();
       } catch (e) {
-        if (e instanceof CartError) {
-          handleCartError(e);
-          // Откатываем удаление при ошибке
-          if (prevItem) {
-            setCart((c) => addToCart(c, prevItem));
-          }
+        console.error('Failed to remove item from cart:', e);
+        show({ type: 'error', text: 'Ошибка при удалении из корзины' });
+        // Откатываем удаление при ошибке
+        if (prevItem) {
+          setCart((c) => addToCart(c, prevItem));
         }
       } finally {
         setIsLoading(false);
@@ -188,11 +158,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           await loadCartFromServer();
         }
       } catch (e) {
-        if (e instanceof CartError) {
-          handleCartError(e);
-          // Откатываем изменение при ошибке
-          setCart((c) => setQty(c, productId, prevQty));
-        }
+        console.error('Failed to update item quantity:', e);
+        show({ type: 'error', text: 'Ошибка при изменении количества' });
+        // Откатываем изменение при ошибке
+        setCart((c) => setQty(c, productId, prevQty));
       } finally {
         setIsLoading(false);
       }
