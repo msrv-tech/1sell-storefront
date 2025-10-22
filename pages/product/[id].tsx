@@ -1,135 +1,309 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { useState } from "react";
-import useSWR from "swr";
-import { listCatalogProducts, listCatalogOffers, Product, Offer } from "../../lib/api";
-import { useCart } from "../../lib/cart_context";
-import { useToast } from "../../lib/toast";
-import { useI18n } from "../../lib/i18n";
-import Gallery from "../../components/Gallery";
-import VideoPreview from "../../components/VideoPreview";
+import { useState, useEffect } from "react";
+import useSWR, { mutate } from "swr";
+import { getProduct, getProductOffers, Product, Offer } from "../../lib/api";
+import SpecsTable from "../../components/SpecsTable";
+import OfferSelector from "../../components/OfferSelector";
 import Header from "../../components/Header";
-
-const fetchOffers = async (product_id: string) => await listCatalogOffers({ product_id });
 
 export default function ProductPage() {
   const router = useRouter();
-  const id = typeof router.query.id === "string" ? router.query.id : "";
-  const { data: products } = useSWR<Product[]>(id ? `product:${id}` : null, async () => {
-    const all = await listCatalogProducts({});
-    return all.filter(p => (p.id || p.external_id) === id);
-  });
-  const product = products?.[0];
-  const { add } = useCart();
-  const { show } = useToast();
-  const { t } = useI18n();
-  const { data: offers } = useSWR<Offer[]>(product ? `offers:${id}` : null, () => fetchOffers(id));
-  const [selectedSku, setSelectedSku] = useState<string>("");
-  const [qty, setQty] = useState<number>(1);
-  const selected = (offers || []).find((o) => (o.sku || "") === selectedSku) || (offers && offers[0]);
-  const selectedPrice = selected?.price?.amount ?? product?.min_price?.amount ?? 0;
+  const { id } = router.query;
+  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+
+  // Загружаем данные товара
+  const { data: product, error: productError } = useSWR<Product>(
+    id ? `product-${id}` : null,
+    () => getProduct(id as string)
+  );
+
+  // Загружаем оферы товара
+  const { data: offers, error: offersError } = useSWR<Offer[]>(
+    id ? `offers-${id}` : null,
+    () => getProductOffers(id as string)
+  );
+
+  // Очищаем кэш при смене товара
+  useEffect(() => {
+    if (id) {
+      // Очищаем кэш для предыдущих товаров
+      mutate(`product-${id}`, undefined, { revalidate: false });
+      mutate(`offers-${id}`, undefined, { revalidate: false });
+    }
+  }, [id]);
+
+  // Устанавливаем первый офер как выбранный по умолчанию
+  useEffect(() => {
+    if (offers && offers.length > 0 && !selectedOffer) {
+      setSelectedOffer(offers[0]);
+    }
+  }, [offers, selectedOffer]);
+
+  const handleOfferChange = (offer: Offer) => {
+    setSelectedOffer(offer);
+  };
+
+  if (productError || offersError) {
+    return (
+      <>
+        <Head>
+          <title>Ошибка — 1sell Storefront</title>
+        </Head>
+        <Header />
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
+          <div style={{ textAlign: 'center', padding: '40px 0' }}>
+            <h1 style={{ fontSize: 24, color: '#ef4444', marginBottom: 16 }}>
+              Товар не найден
+            </h1>
+            <p style={{ color: '#6b7280', marginBottom: 24 }}>
+              Запрашиваемый товар не существует или был удален
+            </p>
+            <button
+              onClick={() => router.push('/')}
+              style={{
+                padding: '12px 24px',
+                backgroundColor: '#2563eb',
+                color: 'white',
+                border: 'none',
+                borderRadius: 6,
+                cursor: 'pointer',
+                fontSize: 14,
+                fontWeight: 500
+              }}
+            >
+              Вернуться в каталог
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (!product || !offers) {
+    return (
+      <>
+        <Head>
+          <title>Загрузка — 1sell Storefront</title>
+        </Head>
+        <Header />
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
+          <div style={{ textAlign: 'center', padding: '40px 0' }}>
+            <div style={{ fontSize: 18, color: '#6b7280' }}>
+              Загрузка товара...
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const pageTitle = `${product.title} — 1sell Storefront`;
+  const pageDescription = product.description || `Купить ${product.title} в интернет-магазине 1sell`;
 
   return (
     <>
       <Head>
-        <title>{product ? `${product.title} — 1sell` : "Товар — 1sell"}</title>
-        {product?.description && <meta name="description" content={product.description} />}
-        <link rel="canonical" href={(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "") + `/product/${id}`} />
-        {product && <meta property="og:title" content={`${product.title} — 1sell`} />}
+        <title>{pageTitle}</title>
+        <meta name="description" content={pageDescription} />
+        <link rel="canonical" href={`${process.env.NEXT_PUBLIC_SITE_URL || ""}/product/${id}`} />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={pageDescription} />
         <meta property="og:type" content="product" />
+        {product.primary_image_url && (
+          <meta property="og:image" content={product.primary_image_url} />
+        )}
       </Head>
-      
+
       <Header />
-      
-      <div style={{ maxWidth: 1200, margin: "0 auto", padding: 16 }}>
-        <a href="/">{t("back_to_catalog")}</a>
-      <h1>{t("product")}</h1>
-      {!product && <div style={{ background: "#f8f8f8", height: 60, borderRadius: 8 }} />}
-      {product && (
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 20, fontWeight: 600 }}>{product.title}</div>
-          {product.brand && <div style={{ color: "#666" }}>{product.brand}</div>}
-          {product.category && <div style={{ color: "#777" }}>{product.category}</div>}
-          {product.description && (
-            <div style={{ marginTop: 12, fontSize: 16, lineHeight: 1.5, color: "#444" }}>
-              {product.description}
-            </div>
+
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
+        {/* Хлебные крошки */}
+        <nav style={{ marginBottom: 24 }}>
+          <ol style={{
+            display: 'flex',
+            alignItems: 'center',
+            listStyle: 'none',
+            padding: 0,
+            margin: 0,
+            fontSize: 14,
+            color: '#6b7280'
+          }}>
+            <li>
+              <a
+                href="/"
+                style={{
+                  textDecoration: 'none',
+                  color: '#6b7280',
+                  transition: 'color 0.2s'
+                }}
+                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
+                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
+              >
+                Главная
+              </a>
+            </li>
+            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
+            <li>
+              <a
+                href="/catalog"
+                style={{
+                  textDecoration: 'none',
+                  color: '#6b7280',
+                  transition: 'color 0.2s'
+                }}
+                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
+                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
+              >
+                Каталог
+              </a>
+            </li>
+            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
+            <li style={{ color: '#111827', fontWeight: 500 }}>
+              {product.title}
+            </li>
+          </ol>
+        </nav>
+
+        {/* Основной контент товара */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, marginBottom: 48 }}>
+          {/* Левая колонка - изображения */}
+          <div>
+            {product.primary_image_url ? (
+              <img
+                src={product.primary_image_url}
+                alt={product.title}
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  borderRadius: 8,
+                  border: '1px solid #e5e7eb'
+                }}
+              />
+            ) : (
+              <div style={{
+                width: '100%',
+                aspectRatio: '1',
+                backgroundColor: '#f3f4f6',
+                borderRadius: 8,
+                border: '1px solid #e5e7eb',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#9ca3af',
+                fontSize: 16
+              }}>
+                Изображение недоступно
+              </div>
+            )}
+          </div>
+
+          {/* Правая колонка - информация о товаре */}
+          <div>
+            <h1 style={{ 
+              fontSize: 32, 
+              fontWeight: 700, 
+              marginBottom: 16, 
+              color: '#111827',
+              lineHeight: 1.2
+            }}>
+              {product.title}
+            </h1>
+
+            {product.brand && (
+              <p style={{ 
+                fontSize: 16, 
+                color: '#6b7280', 
+                marginBottom: 16 
+              }}>
+                Бренд: <span style={{ fontWeight: 500, color: '#374151' }}>{product.brand}</span>
+              </p>
+            )}
+
+            {product.description && (
+              <div style={{ marginBottom: 24 }}>
+                <h2 style={{ 
+                  fontSize: 18, 
+                  fontWeight: 600, 
+                  marginBottom: 8, 
+                  color: '#111827' 
+                }}>
+                  Описание
+                </h2>
+                <p style={{ 
+                  fontSize: 14, 
+                  color: '#6b7280', 
+                  lineHeight: 1.6 
+                }}>
+                  {product.description}
+                </p>
+              </div>
+            )}
+
+            {/* Селектор вариантов */}
+            <OfferSelector
+              offers={offers}
+              selectedOfferId={selectedOffer?.id}
+              onOfferChange={handleOfferChange}
+              style={{ marginBottom: 24 }}
+            />
+
+            {/* Цена и кнопка покупки */}
+            {selectedOffer?.price && (
+              <div style={{ 
+                padding: 24, 
+                backgroundColor: '#f9fafb', 
+                borderRadius: 8, 
+                border: '1px solid #e5e7eb',
+                marginBottom: 24
+              }}>
+                <div style={{ 
+                  fontSize: 24, 
+                  fontWeight: 700, 
+                  color: '#111827',
+                  marginBottom: 16
+                }}>
+                  {selectedOffer.price.amount.toLocaleString()} {selectedOffer.price.currency}
+                </div>
+                <button style={{
+                  width: '100%',
+                  padding: '16px 24px',
+                  backgroundColor: '#2563eb',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: 8,
+                  fontSize: 16,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'background-color 0.2s'
+                }}
+                onMouseEnter={(e) => (e.target as HTMLElement).style.backgroundColor = '#1d4ed8'}
+                onMouseLeave={(e) => (e.target as HTMLElement).style.backgroundColor = '#2563eb'}
+                >
+                  В корзину
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Характеристики товара и атрибуты офера */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48 }}>
+          {/* Характеристики товара */}
+          <SpecsTable
+            attributes={product.attributes || {}}
+            title="Характеристики товара"
+          />
+
+          {/* Атрибуты выбранного офера */}
+          {selectedOffer && (
+            <SpecsTable
+              attributes={selectedOffer.attributes || {}}
+              title="Атрибуты выбранного варианта"
+            />
           )}
         </div>
-      )}
-
-      {/* Галерея изображений */}
-      {(selected || product) && (
-        <div style={{ marginBottom: 24 }}>
-          <Gallery 
-            images={selected?.images || product?.images || (product?.primary_image_url ? [product.primary_image_url] : [])} 
-            alt={product?.title || 'Товар'} 
-            style={{ maxWidth: 600 }}
-          />
-        </div>
-      )}
-
-      {/* Видео превью */}
-      {selected && selected.videos && selected.videos.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <VideoPreview videos={selected.videos} />
-        </div>
-      )}
-
-      {/* Цена товара */}
-      {product && selectedPrice > 0 && (
-        <div style={{ marginBottom: 16, fontSize: 24, fontWeight: 600, color: '#2563eb' }}>
-          {selectedPrice.toLocaleString('ru-RU')} {product.min_price?.currency || 'RUB'}
-        </div>
-      )}
-
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0 }}>{t("offers")}</h2>
-        {product && (
-          <>
-            <label>Кол-во:</label>
-            <input type="number" value={qty} min={1} onChange={(e) => setQty(Math.max(1, parseInt(e.target.value || '1', 10)))} style={{ width: 80 }} />
-            <button
-              disabled={!product}
-              onClick={() => {
-                const offerId = (selected as any)?.id || selected?.sku || product.id || product.external_id || "";
-                const price = typeof selected?.price === 'number' ? selected.price : selected?.price?.amount || product?.min_price?.amount || 0;
-                add({ productId: offerId as string, title: product.title, price, qty });
-              }}
-            >
-              {t("add_to_cart")}{product ? ` — ${selectedPrice * qty}` : ""}
-            </button>
-          </>
-        )}
-      </div>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {(offers || []).map((o, idx) => {
-          const offerPrice = o.price;
-          const priceAmount = offerPrice?.amount;
-          const currency = offerPrice?.currency || 'RUB';
-          
-          return (
-            <li key={o.id || `${idx}`} style={{ padding: 8, borderBottom: "1px solid #eee", display: 'flex', gap: 12, alignItems: 'center' }}>
-              <input type="radio" name="offer" checked={(o.sku || "") === (selectedSku || offers?.[0]?.sku)} onChange={() => setSelectedSku(o.sku || "")} />
-              <div>SKU: {o.sku || "—"}</div>
-              <div>{t("price")}: {priceAmount != null ? `${priceAmount.toLocaleString('ru-RU')} ${currency}` : "—"}</div>
-              {o.images && o.images.length > 0 && (
-                <div style={{ fontSize: 12, color: '#666' }}>
-                  {o.images.length} изображений
-                </div>
-              )}
-              {o.videos && o.videos.length > 0 && (
-                <div style={{ fontSize: 12, color: '#666' }}>
-                  {o.videos.length} видео
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
       </div>
     </>
   );
 }
-
-

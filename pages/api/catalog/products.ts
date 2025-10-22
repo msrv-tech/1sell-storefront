@@ -5,7 +5,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const coreBase = base.endsWith("/") ? base : base + "/";
   const buildUrl = (suffix: string) => {
     const u = new URL(suffix, coreBase); // preserve base path (/api/v1/)
-    const allowed = new Set(["category", "q", "page", "pageSize", "sort", "price_min", "price_max"]);
+    const allowed = new Set(["category", "q", "page", "pageSize", "sort", "price_min", "price_max", "ids"]);
     
     // Добавляем поддержку динамических фильтров
     for (const [k, v] of Object.entries(req.query)) {

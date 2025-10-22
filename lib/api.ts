@@ -1,3 +1,4 @@
+import { withRetry } from './retry-utils';
 import { z } from "zod";
 import fetch from "cross-fetch";
 import { getSession, setSession } from './session'
@@ -302,6 +303,115 @@ export async function getCatalogCategories(params: { parent_id?: string; level?:
   const parsed = categoriesSchema.safeParse(data);
   if (!parsed.success) throw new Error("Invalid Categories payload");
   return parsed.data;
+}
+
+// Универсальный извлекатель массива из разных обёрток
+const extractArray = (raw: unknown): unknown[] | null => {
+  if (Array.isArray(raw)) return raw as unknown[];
+  if (raw && typeof raw === 'object') {
+    const any = raw as Record<string, unknown>;
+    const candidate = any.items || any.results || any.data || (any as any).products;
+    if (Array.isArray(candidate)) return candidate as unknown[];
+  }
+  return null;
+};
+
+// Кэш для PDP запросов (60 секунд согласно рекомендациям)
+const pdpCache = new Map<string, { data: any; timestamp: number; updatedAt?: string }>();
+const CACHE_TTL = 60 * 1000; // 60 секунд
+
+// API функции для PDP (Product Detail Page)
+export async function getProduct(productId: string): Promise<Product> {
+  const cacheKey = `product:${productId}`;
+  const cached = pdpCache.get(cacheKey);
+  
+  // Проверяем кэш
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data;
+  }
+  
+  const fetchProduct = async () => {
+    // Используем новый параметр ids согласно контракту 0.1.26
+    const data = await getJson<unknown>("/catalog/products", { ids: productId });
+    const products = extractArray(data);
+    if (!products || products.length === 0) {
+      throw new Error("Product not found");
+    }
+
+    const parsed = productSchema.safeParse(products[0]);
+    if (!parsed.success) {
+      console.error("Invalid Product payload:", parsed.error);
+      throw new Error("Invalid Product payload");
+    }
+    
+    return parsed.data;
+  };
+  
+  try {
+    const product = await withRetry(fetchProduct, { maxRetries: 3 });
+    
+    // Кэшируем результат
+    pdpCache.set(cacheKey, {
+      data: product,
+      timestamp: Date.now(),
+      updatedAt: product.updated_at
+    });
+    
+    return product;
+  } catch (error) {
+    // Если есть кэшированная версия, используем её даже если она устарела
+    if (cached) {
+      console.warn('Using stale cached product due to fetch error:', error);
+      return cached.data;
+    }
+    throw error;
+  }
+}
+
+export async function getProductOffers(productId: string): Promise<Offer[]> {
+  const cacheKey = `offers:${productId}`;
+  const cached = pdpCache.get(cacheKey);
+  
+  // Проверяем кэш
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data;
+  }
+  
+  const fetchOffers = async () => {
+    // Используем product_id фильтр для получения оферов конкретного товара
+    const data = await getJson<unknown>("/catalog/offers", { product_id: productId });
+    const offers = extractArray(data);
+    if (!offers) {
+      throw new Error("Invalid offers payload");
+    }
+
+    const parsed = z.array(offerSchema).safeParse(offers);
+    if (!parsed.success) {
+      console.error("Invalid Offers payload:", parsed.error);
+      throw new Error("Invalid Offers payload");
+    }
+    
+    return parsed.data;
+  };
+  
+  try {
+    const offers = await withRetry(fetchOffers, { maxRetries: 3 });
+    
+    // Кэшируем результат
+    pdpCache.set(cacheKey, {
+      data: offers,
+      timestamp: Date.now()
+    });
+    
+    return offers;
+  } catch (error) {
+    // Если есть кэшированная версия, используем её даже если она устарела
+    if (cached) {
+      console.warn('Using stale cached offers due to fetch error:', error);
+      return cached.data;
+    }
+    throw error;
+  }
 }
 
 async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest): Promise<TResponse> {

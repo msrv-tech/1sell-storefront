@@ -11,3 +11,13 @@ step:
   produces: []
   acceptance: []
 ```
+
+```yaml
+step:
+  id: PLAN-SF-074
+  title: PDP — загрузка ProductDetail, оферов и рендер Markdown-описаний
+  task_ref: PLAN-SF-074
+  depends_on: []
+  produces: []
+  acceptance: []
+```
