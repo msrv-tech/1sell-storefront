@@ -248,6 +248,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
             onFiltersChange={handleDynamicFiltersChange}
             onCategorySelect={handleCategorySelect}
             initialFilters={dynamicFilters}
+            facets={facets} // Передаем фасеты
             style={{
               backgroundColor: '#f9fafb',
               padding: 20,

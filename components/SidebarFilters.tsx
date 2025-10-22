@@ -10,6 +10,7 @@ interface SidebarFiltersProps {
   onFiltersChange: (filters: Record<string, string[]>) => void;
   onCategorySelect?: (category: Category) => void;
   initialFilters?: Record<string, string[]>;
+  facets?: Facets; // Добавляем фасеты как пропс
   className?: string;
   style?: React.CSSProperties;
 }
@@ -22,6 +23,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
   onFiltersChange,
   onCategorySelect,
   initialFilters = {},
+  facets: externalFacets, // Переименовываем чтобы избежать конфликта с локальным состоянием
   className = '',
   style = {}
 }) => {
@@ -29,6 +31,11 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<Record<string, string[]>>(initialFilters);
+
+  // Синхронизируем локальное состояние фильтров с внешними
+  useEffect(() => {
+    setFilters(initialFilters);
+  }, [initialFilters]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -38,20 +45,25 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         const categoriesData = await getCatalogCategories();
         setCategories(categoriesData);
 
-        // Загружаем фасеты
-        const params: Record<string, string> = {};
-        if (category) params.category = category;
-        if (searchQuery) params.q = searchQuery;
-        if (priceMin) params.price_min = priceMin;
-        if (priceMax) params.price_max = priceMax;
-        
-        // Добавляем активные фильтры как JSON строку
-        if (Object.keys(filters).length > 0) {
-          params.filters = JSON.stringify(filters);
+        // Если внешние фасеты переданы, используем их
+        if (externalFacets) {
+          setFacets(externalFacets);
+        } else {
+          // Иначе загружаем фасеты самостоятельно
+          const params: Record<string, string> = {};
+          if (category) params.category = category;
+          if (searchQuery) params.q = searchQuery;
+          if (priceMin) params.price_min = priceMin;
+          if (priceMax) params.price_max = priceMax;
+          
+          // Добавляем активные фильтры как JSON строку
+          if (Object.keys(filters).length > 0) {
+            params.filters = JSON.stringify(filters);
+          }
+          
+          const facetsData = await getCatalogFacets(params);
+          setFacets(facetsData);
         }
-        
-        const facetsData = await getCatalogFacets(params);
-        setFacets(facetsData);
       } catch (error) {
         console.error('Failed to load data:', error);
       } finally {
@@ -60,7 +72,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     };
 
     loadData();
-  }, [category, searchQuery, priceMin, priceMax, filters]);
+  }, [category, searchQuery, priceMin, priceMax, filters, externalFacets]);
 
   const handleFilterChange = (facetName: string, valueSlug: string, checked: boolean) => {
     const newFilters = { ...filters };
