@@ -29,7 +29,11 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
   const groupedOffers = offers.reduce((acc, offer) => {
     const key = Object.entries(offer.attributes || {})
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${k}:${v}`)
+      .map(([k, v]) => {
+        // Извлекаем value_slug из объекта атрибута
+        const value = typeof v === 'object' && v?.value_slug ? v.value_slug : String(v);
+        return `${k}:${value}`;
+      })
       .join('|');
     
     if (!acc[key]) {
@@ -38,6 +42,7 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
     acc[key].push(offer);
     return acc;
   }, {} as Record<string, Offer[]>);
+
 
   return (
     <div className={className} style={style}>
@@ -87,7 +92,16 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
                         {attrKey.replace(/[_-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:
                       </span>{' '}
                       <span style={{ color: '#6b7280' }}>
-                        {Array.isArray(attrValue) ? attrValue.join(', ') : String(attrValue)}
+                        {Array.isArray(attrValue) 
+                          ? attrValue.map(item => 
+                              typeof item === 'object' && item?.value_label_ru 
+                                ? item.value_label_ru 
+                                : String(item)
+                            ).join(', ')
+                          : typeof attrValue === 'object' && attrValue?.value_label_ru
+                            ? attrValue.value_label_ru
+                            : String(attrValue)
+                        }
                       </span>
                     </div>
                   ))}

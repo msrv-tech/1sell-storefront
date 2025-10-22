@@ -26,6 +26,13 @@ const SpecsTable: React.FC<SpecsTableProps> = ({
     }))
     .filter(entry => entry.renderedValue !== null);
 
+  // Отладочная информация
+  console.log('SpecsTable Debug:', {
+    title,
+    attributes,
+    attributeEntries
+  });
+
   if (attributeEntries.length === 0) {
     return null;
   }

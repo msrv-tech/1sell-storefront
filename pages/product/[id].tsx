@@ -1,10 +1,12 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { useState, useEffect } from "react";
-import useSWR, { mutate } from "swr";
+import { useState, useEffect, useMemo } from "react";
+import useSWR from "swr";
 import { getProduct, getProductOffers, Product, Offer } from "../../lib/api";
 import SpecsTable from "../../components/SpecsTable";
 import OfferSelector from "../../components/OfferSelector";
+import SafeHtmlRenderer from "../../components/SafeHtmlRenderer";
+import ReviewsSection from "../../components/ReviewsSection";
 import Header from "../../components/Header";
 
 export default function ProductPage() {
@@ -23,15 +25,6 @@ export default function ProductPage() {
     id ? `offers-${id}` : null,
     () => getProductOffers(id as string)
   );
-
-  // Очищаем кэш при смене товара
-  useEffect(() => {
-    if (id) {
-      // Очищаем кэш для предыдущих товаров
-      mutate(`product-${id}`, undefined, { revalidate: false });
-      mutate(`offers-${id}`, undefined, { revalidate: false });
-    }
-  }, [id]);
 
   // Устанавливаем первый офер как выбранный по умолчанию
   useEffect(() => {
@@ -169,33 +162,41 @@ export default function ProductPage() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, marginBottom: 48 }}>
           {/* Левая колонка - изображения */}
           <div>
-            {product.primary_image_url ? (
-              <img
-                src={product.primary_image_url}
-                alt={product.title}
-                style={{
+            {(() => {
+              // Приоритет: изображение выбранного офера > основное изображение продукта
+              const primaryImage = selectedOffer?.images?.[0] || 
+                                 product.primary_image_url || 
+                                 (Array.isArray(product.images) ? product.images[0] : undefined);
+              
+              return primaryImage ? (
+                <img
+                  key={primaryImage} // Принудительное обновление при смене изображения
+                  src={primaryImage}
+                  alt={product.title}
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    borderRadius: 8,
+                    border: '1px solid #e5e7eb'
+                  }}
+                />
+              ) : (
+                <div style={{
                   width: '100%',
-                  height: 'auto',
+                  aspectRatio: '1',
+                  backgroundColor: '#f3f4f6',
                   borderRadius: 8,
-                  border: '1px solid #e5e7eb'
-                }}
-              />
-            ) : (
-              <div style={{
-                width: '100%',
-                aspectRatio: '1',
-                backgroundColor: '#f3f4f6',
-                borderRadius: 8,
-                border: '1px solid #e5e7eb',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#9ca3af',
-                fontSize: 16
-              }}>
-                Изображение недоступно
-              </div>
-            )}
+                  border: '1px solid #e5e7eb',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#9ca3af',
+                  fontSize: 16
+                }}>
+                  Изображение недоступно
+                </div>
+              );
+            })()}
           </div>
 
           {/* Правая колонка - информация о товаре */}
@@ -220,7 +221,7 @@ export default function ProductPage() {
               </p>
             )}
 
-            {product.description && (
+            {product.description_html && (
               <div style={{ marginBottom: 24 }}>
                 <h2 style={{ 
                   fontSize: 18, 
@@ -230,13 +231,10 @@ export default function ProductPage() {
                 }}>
                   Описание
                 </h2>
-                <p style={{ 
-                  fontSize: 14, 
-                  color: '#6b7280', 
-                  lineHeight: 1.6 
-                }}>
-                  {product.description}
-                </p>
+                <SafeHtmlRenderer 
+                  html={product.description_html} 
+                  className="text-gray-600 leading-relaxed"
+                />
               </div>
             )}
 
@@ -303,6 +301,9 @@ export default function ProductPage() {
             />
           )}
         </div>
+
+        {/* Секция отзывов */}
+        <ReviewsSection productId={product.id || ''} />
       </div>
     </>
   );
