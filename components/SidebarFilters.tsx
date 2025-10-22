@@ -5,7 +5,6 @@ import CategoryTree from './CategoryTree';
 interface SidebarFiltersProps {
   category?: string;
   searchQuery?: string;
-  brand?: string;
   priceMin?: string;
   priceMax?: string;
   onFiltersChange: (filters: Record<string, string[]>) => void;
@@ -18,7 +17,6 @@ interface SidebarFiltersProps {
 const SidebarFilters: React.FC<SidebarFiltersProps> = ({
   category,
   searchQuery,
-  brand,
   priceMin,
   priceMax,
   onFiltersChange,
@@ -82,7 +80,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     };
 
     loadData();
-  }, [category, searchQuery, brand, priceMin, priceMax, filters]);
+  }, [category, searchQuery, priceMin, priceMax, filters]);
 
   const handleFilterChange = (facetName: string, value: string, checked: boolean) => {
     const newFilters = { ...filters };

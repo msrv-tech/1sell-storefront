@@ -168,14 +168,13 @@ export async function listCatalogProducts(params: {
     page: params.page != null ? String(params.page) : undefined,
     pageSize: params.pageSize != null ? String(params.pageSize) : undefined,
     sort: params.sort,
-    brand: params.brand,
     price_min: params.price_min,
     price_max: params.price_max,
   };
 
   // Добавляем динамические фильтры
   Object.entries(params).forEach(([key, value]) => {
-    if (!['category', 'q', 'page', 'pageSize', 'sort', 'brand', 'price_min', 'price_max'].includes(key)) {
+    if (!['category', 'q', 'page', 'pageSize', 'sort', 'price_min', 'price_max'].includes(key)) {
       if (Array.isArray(value)) {
         // Для массивов добавляем как JSON в параметр filters
         if (!qp.filters) {
