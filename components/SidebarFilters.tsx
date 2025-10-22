@@ -201,7 +201,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         <div style={{ marginBottom: 24 }}>
           <CategoryTree 
             categories={categories}
-            currentPath={category ? [category] : []}
+            currentPath={category ? category.split('/') : []}
             onCategorySelect={onCategorySelect}
           />
         </div>
