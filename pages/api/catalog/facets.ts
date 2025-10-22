@@ -8,7 +8,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   const buildUrl = (suffix: string) => {
     const u = new URL(suffix, coreBase);
-    const allowed = new Set(["category", "q", "brand", "price_min", "price_max"]);
+    const allowed = new Set(["category", "q", "brand", "price_min", "price_max", "filters"]);
     
     for (const [k, v] of Object.entries(req.query)) {
       if (typeof v === "string" && allowed.has(k)) {

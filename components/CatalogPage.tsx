@@ -62,19 +62,32 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   });
 
   // Загружаем фасеты для отображения labels в активных фильтрах
-  const { data: facets } = useSWR<Facets>("facets", async () => {
-    const params: any = {};
+  const facetsKey = useMemo(() => {
+    const url = new URL("/facets", "http://local");
+    if (category) url.searchParams.set("category", category);
+    if (q) url.searchParams.set("q", q);
+    if (priceMin) url.searchParams.set('price_min', priceMin);
+    if (priceMax) url.searchParams.set('price_max', priceMax);
+    
+    // Добавляем динамические фильтры в URL
+    if (Object.keys(dynamicFilters).length > 0) {
+      url.searchParams.set('filters', JSON.stringify(dynamicFilters));
+    }
+    
+    return url.toString();
+  }, [category, q, priceMin, priceMax, dynamicFilters]);
+
+  const { data: facets } = useSWR<Facets>(facetsKey, async () => {
+    const params: Record<string, string> = {};
     if (category) params.category = category;
     if (q) params.q = q;
     if (priceMin) params.price_min = priceMin;
     if (priceMax) params.price_max = priceMax;
     
-    // Добавляем активные фильтры в параметры
-    Object.entries(dynamicFilters).forEach(([key, values]) => {
-      if (values.length > 0) {
-        params[key] = values.join(',');
-      }
-    });
+    // Добавляем активные фильтры как JSON строку
+    if (Object.keys(dynamicFilters).length > 0) {
+      params.filters = JSON.stringify(dynamicFilters);
+    }
     
     return await getCatalogFacets(params);
   });

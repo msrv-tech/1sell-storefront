@@ -39,19 +39,16 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         setCategories(categoriesData);
 
         // Загружаем фасеты
-        const params: any = {};
+        const params: Record<string, string> = {};
         if (category) params.category = category;
         if (searchQuery) params.q = searchQuery;
-        // brand теперь обрабатывается через динамические фильтры
         if (priceMin) params.price_min = priceMin;
         if (priceMax) params.price_max = priceMax;
         
-        // Добавляем активные фильтры в параметры для получения релевантных фасетов
-        Object.entries(filters).forEach(([key, values]) => {
-          if (values.length > 0) {
-            params[key] = values.join(',');
-          }
-        });
+        // Добавляем активные фильтры как JSON строку
+        if (Object.keys(filters).length > 0) {
+          params.filters = JSON.stringify(filters);
+        }
         
         const facetsData = await getCatalogFacets(params);
         setFacets(facetsData);
