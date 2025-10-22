@@ -6,10 +6,11 @@ import Link from "next/link";
 import { useCart } from "../../lib/cart_context";
 import { useToast } from "../../lib/toast";
 import { useI18n } from "../../lib/i18n";
-import { listCatalogProducts, getCatalogCategories, Product, Category } from "../../lib/api";
+import { listCatalogProducts, getCatalogCategories, getCatalogFacets, Product, Category, Facets } from "../../lib/api";
 import { formatCategoryPath, getCategoryPathSegments } from "../../lib/category-utils";
 import CatalogGrid from "../../components/CatalogGrid";
 import SidebarFilters from "../../components/SidebarFilters";
+import ActiveFilters from "../../components/ActiveFilters";
 import Header from "../../components/Header";
 
 const fetcher = async (key: string) => {
@@ -54,6 +55,24 @@ export default function CategoryPage() {
   const { data: categories } = useSWR<Category[]>("categories", async () => {
     const data = await getCatalogCategories();
     return data;
+  });
+
+  // Загружаем фасеты для отображения labels в активных фильтрах
+  const { data: facets } = useSWR<Facets>("facets", async () => {
+    const params: any = {};
+    if (categoryPath) params.category = categoryPath;
+    if (q) params.q = q;
+    if (priceMin) params.price_min = priceMin;
+    if (priceMax) params.price_max = priceMax;
+    
+    // Добавляем активные фильтры в параметры
+    Object.entries(dynamicFilters).forEach(([key, values]) => {
+      if (values.length > 0) {
+        params[key] = values.join(',');
+      }
+    });
+    
+    return await getCatalogFacets(params);
   });
 
   const currentCategory = useMemo(() => {
@@ -169,6 +188,25 @@ export default function CategoryPage() {
     setPage(1); // Сбрасываем на первую страницу при изменении фильтров
   };
 
+  // Обработчик для удаления одного фильтра
+  const handleRemoveFilter = (facetName: string, valueSlug: string) => {
+    const newFilters = { ...dynamicFilters };
+    if (newFilters[facetName]) {
+      newFilters[facetName] = newFilters[facetName].filter(v => v !== valueSlug);
+      if (newFilters[facetName].length === 0) {
+        delete newFilters[facetName];
+      }
+    }
+    setDynamicFilters(newFilters);
+    setPage(1);
+  };
+
+  // Обработчик для очистки всех фильтров
+  const handleClearAllFilters = () => {
+    setDynamicFilters({});
+    setPage(1);
+  };
+
   // Обработчик для выбора категории
   const handleCategorySelect = (category: Category) => {
     // Если это подкатегория, формируем иерархический путь
@@ -198,7 +236,11 @@ export default function CategoryPage() {
 
   // Функция добавления в корзину
   const addToCart = (product: Product) => {
-    add(product);
+    add({
+      productId: product.id || product.external_id || '',
+      title: product.title,
+      price: product.min_price?.amount
+    });
     show({ type: "success", text: `${product.title} добавлен в корзину` });
   };
 
@@ -447,8 +489,8 @@ export default function CategoryPage() {
                         color: '#6b7280',
                         transition: 'color 0.2s'
                       }}
-                      onMouseEnter={(e) => e.target.style.color = '#2563eb'}
-                      onMouseLeave={(e) => e.target.style.color = '#6b7280'}
+                      onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
+                      onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
                     >
                       {item.label}
                     </Link>
@@ -458,6 +500,14 @@ export default function CategoryPage() {
             </ol>
           </nav>
         )}
+        
+        {/* Активные фильтры */}
+        <ActiveFilters
+          filters={dynamicFilters}
+          facets={facets?.facets || null}
+          onRemoveFilter={handleRemoveFilter}
+          onClearAll={handleClearAllFilters}
+        />
         
         <div style={{ marginBottom: 24 }}>
           <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 8, color: '#111827' }}>
@@ -616,7 +666,6 @@ export default function CategoryPage() {
               <CatalogGrid 
                 products={pageItems} 
                 onAdd={(id, title, price) => { add({ productId: id, title, price }); }} 
-                t={t} 
               />
             )}
             

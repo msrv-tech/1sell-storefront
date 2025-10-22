@@ -2,13 +2,14 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import CatalogGrid from "../components/CatalogGrid";
 import SidebarFilters from "../components/SidebarFilters";
+import ActiveFilters from "../components/ActiveFilters";
 import Header from "../components/Header";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { useCart } from "../lib/cart_context";
 import { useToast } from "../lib/toast";
 import { useI18n } from "../lib/i18n";
-import { listCatalogProducts, listCatalogOffers, Product, Category, Offer } from "../lib/api";
+import { listCatalogProducts, listCatalogOffers, getCatalogFacets, Product, Category, Offer, Facets } from "../lib/api";
 import { isProductInCategory } from "../lib/category-utils";
 
 const fetcher = async (key: string) => {
@@ -107,11 +108,48 @@ export default function HomePage() {
     }
   }, [error, show]);
 
-      // Обработчик для динамических фильтров
-      const handleDynamicFiltersChange = (filters: Record<string, string[]>) => {
-        setDynamicFilters(filters);
-        setPage(1); // Сбрасываем на первую страницу при изменении фильтров
-      };
+  // Загружаем фасеты для отображения labels в активных фильтрах
+  const { data: facets } = useSWR<Facets>("facets", async () => {
+    const params: any = {};
+    if (category) params.category = category;
+    if (q) params.q = q;
+    if (priceMin) params.price_min = priceMin;
+    if (priceMax) params.price_max = priceMax;
+    
+    // Добавляем активные фильтры в параметры
+    Object.entries(dynamicFilters).forEach(([key, values]) => {
+      if (values.length > 0) {
+        params[key] = values.join(',');
+      }
+    });
+    
+    return await getCatalogFacets(params);
+  });
+
+  // Обработчик для динамических фильтров
+  const handleDynamicFiltersChange = (filters: Record<string, string[]>) => {
+    setDynamicFilters(filters);
+    setPage(1); // Сбрасываем на первую страницу при изменении фильтров
+  };
+
+  // Обработчик для удаления одного фильтра
+  const handleRemoveFilter = (facetName: string, valueSlug: string) => {
+    const newFilters = { ...dynamicFilters };
+    if (newFilters[facetName]) {
+      newFilters[facetName] = newFilters[facetName].filter(v => v !== valueSlug);
+      if (newFilters[facetName].length === 0) {
+        delete newFilters[facetName];
+      }
+    }
+    setDynamicFilters(newFilters);
+    setPage(1);
+  };
+
+  // Обработчик для очистки всех фильтров
+  const handleClearAllFilters = () => {
+    setDynamicFilters({});
+    setPage(1);
+  };
 
       // Обработчик для выбора категории
       const handleCategorySelect = (category: Category) => {
@@ -176,6 +214,14 @@ export default function HomePage() {
         <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 24, color: '#111827' }}>
           {t("catalog")}
         </h1>
+        
+        {/* Активные фильтры */}
+        <ActiveFilters
+          filters={dynamicFilters}
+          facets={facets?.facets || null}
+          onRemoveFilter={handleRemoveFilter}
+          onClearAll={handleClearAllFilters}
+        />
         
         {/* Двухколоночный layout */}
         <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 32 }}>
@@ -323,7 +369,6 @@ export default function HomePage() {
               <CatalogGrid 
                 products={pageItems} 
                 onAdd={(id, title, price) => { add({ productId: id, title, price }); }} 
-                t={t} 
               />
             )}
             

@@ -76,17 +76,18 @@ export const offerSchema = z
 
 export type Offer = z.infer<typeof offerSchema>;
 
-// Схемы для фасетов (контракт 0.1.13)
-export const facetValueSchema = z.object({
-  value: z.string(),
+// Схемы для фасетов (контракт 0.1.25)
+export const facetBucketSchema = z.object({
+  value_slug: z.string(),
+  value_label_ru: z.string().optional(),
   count: z.number(),
 });
 
 export const facetsSchema = z.object({
-  facets: z.record(z.array(facetValueSchema)),
+  facets: z.record(z.array(facetBucketSchema)),
 });
 
-export type FacetValue = z.infer<typeof facetValueSchema>;
+export type FacetBucket = z.infer<typeof facetBucketSchema>;
 export type Facets = z.infer<typeof facetsSchema>;
 
 // Схемы для иерархических категорий
@@ -285,7 +286,10 @@ export async function listCatalogOffers(params: {
 export async function getCatalogFacets(params: { category?: string; q?: string; brand?: string; price_min?: string; price_max?: string; [key: string]: string | undefined } = {}): Promise<Facets> {
   const data = await getJson<unknown>("/catalog/facets", params);
   const parsed = facetsSchema.safeParse(data);
-  if (!parsed.success) throw new Error("Invalid Facets payload");
+  if (!parsed.success) {
+    console.error("Invalid Facets payload:", parsed.error);
+    throw new Error("Invalid Facets payload");
+  }
   return parsed.data;
 }
 

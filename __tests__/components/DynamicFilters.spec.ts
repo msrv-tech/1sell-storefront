@@ -13,29 +13,30 @@ describe('DynamicFilters Component', () => {
     const facets = {
       facets: {
         color: [
-          { value: 'Черный', count: 5 },
-          { value: 'Белый', count: 3 }
+          { value_slug: 'chernyi', value_label_ru: 'Черный', count: 5 },
+          { value_slug: 'belyi', value_label_ru: 'Белый', count: 3 }
         ],
         size: [
-          { value: 'S', count: 2 },
-          { value: 'M', count: 4 }
+          { value_slug: 's', value_label_ru: 'S', count: 2 },
+          { value_slug: 'm', value_label_ru: 'M', count: 4 }
         ]
       }
     };
     expect(facets.facets.color).toHaveLength(2);
     expect(facets.facets.size).toHaveLength(2);
-    expect(facets.facets.color[0].value).toBe('Черный');
+    expect(facets.facets.color[0].value_slug).toBe('chernyi');
+    expect(facets.facets.color[0].value_label_ru).toBe('Черный');
     expect(facets.facets.color[0].count).toBe(5);
   });
 
   it('should handle filter state changes', () => {
     const filters = {
-      color: ['Черный', 'Белый'],
-      size: ['M']
+      color: ['chernyi', 'belyi'],
+      size: ['m']
     };
-    expect(filters.color).toContain('Черный');
-    expect(filters.color).toContain('Белый');
-    expect(filters.size).toContain('M');
+    expect(filters.color).toContain('chernyi');
+    expect(filters.color).toContain('belyi');
+    expect(filters.size).toContain('m');
   });
 
   it('should handle facet labels mapping', () => {
@@ -52,7 +53,7 @@ describe('DynamicFilters Component', () => {
   });
 
   it('should handle filter clearing', () => {
-    const filters = { color: ['Черный'], size: ['M'] };
+    const filters = { color: ['chernyi'], size: ['m'] };
     const clearedFilters = {};
     expect(Object.keys(clearedFilters)).toHaveLength(0);
   });

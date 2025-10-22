@@ -12,10 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const body = req.body ?? {};
 
   if (!base) {
-    // Dev fallback: простая валидация кода
-    const code = String(body?.code || '').trim().toUpperCase();
-    const discount = code === 'SALE10' ? 10 : code === 'SALE50' ? 50 : 0;
-    return res.status(200).json({ ok: true, code, discount });
+    return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
   try {

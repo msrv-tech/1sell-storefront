@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Facets, FacetValue } from '../lib/api';
+import { Facets, FacetBucket } from '../lib/api';
 import { getCatalogFacets } from '../lib/api';
 
 type FilterValue = string | number | boolean;
@@ -43,7 +43,7 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
     loadFacets();
   }, []);
 
-  const handleFilterChange = (facetName: string, value: string, checked: boolean) => {
+  const handleFilterChange = (facetName: string, valueSlug: string, checked: boolean) => {
     const newFilters = { ...filters };
     
     if (!newFilters[facetName]) {
@@ -51,9 +51,9 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
     }
     
     if (checked) {
-      newFilters[facetName] = [...(newFilters[facetName] as string[]), value];
+      newFilters[facetName] = [...(newFilters[facetName] as string[]), valueSlug];
     } else {
-      newFilters[facetName] = (newFilters[facetName] as string[]).filter(v => v !== value);
+      newFilters[facetName] = (newFilters[facetName] as string[]).filter(v => v !== valueSlug);
     }
     
     // Удаляем пустые фильтры
@@ -70,7 +70,7 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
     onFiltersChange({});
   };
 
-  const renderFacetFilter = (facetName: string, values: FacetValue[]) => {
+  const renderFacetFilter = (facetName: string, values: FacetBucket[]) => {
     const facetLabels: { [key: string]: string } = {
       color: 'Цвет',
       size: 'Размер',
@@ -87,12 +87,13 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
           {label}
         </h4>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 120, overflowY: 'auto' }}>
-          {values.slice(0, 8).map((facetValue) => {
-            const isChecked = filters[facetName]?.includes(facetValue.value) || false;
+          {values.slice(0, 8).map((facetBucket) => {
+            const isChecked = filters[facetName]?.includes(facetBucket.value_slug) || false;
+            const displayLabel = facetBucket.value_label_ru || facetBucket.value_slug;
             
             return (
               <label 
-                key={facetValue.value}
+                key={facetBucket.value_slug}
                 style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -105,11 +106,11 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  onChange={(e) => handleFilterChange(facetName, facetValue.value, e.target.checked)}
+                  onChange={(e) => handleFilterChange(facetName, facetBucket.value_slug, e.target.checked)}
                   style={{ margin: 0, transform: 'scale(0.8)' }}
                 />
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {facetValue.value}
+                  {displayLabel}
                 </span>
                 <span style={{ 
                   fontSize: 10, 
@@ -120,7 +121,7 @@ const DynamicFilters: React.FC<DynamicFiltersProps> = ({
                   minWidth: 16,
                   textAlign: 'center'
                 }}>
-                  {facetValue.count}
+                  {facetBucket.count}
                 </span>
               </label>
             );

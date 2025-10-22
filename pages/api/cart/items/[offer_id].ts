@@ -22,21 +22,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
   const upstreamUrl = base.replace(/\/$/, '') + `/cart/items/${encodeURIComponent(offer_id)}`;
 
-  // Dev fallback без настроенного CORE_API
   if (!base) {
-    const id = String(req.query.cart_id || 'dev_cart');
-    const etag = `"${Date.now()}"`;
-    res.setHeader('ETag', etag);
-    
-    if (req.method === 'PATCH') {
-      return res.status(200).json({ id, items: [], total: 0 });
-    }
-    if (req.method === 'DELETE') {
-      return res.status(200).json({ id, items: [], total: 0 });
-    }
-    
-    res.setHeader('Allow', 'PATCH, DELETE');
-    return res.status(405).end('Method Not Allowed');
+    return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
   // Только PATCH и DELETE поддерживаются

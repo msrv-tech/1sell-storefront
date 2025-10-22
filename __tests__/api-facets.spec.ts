@@ -1,13 +1,14 @@
 // Тесты для API фасетов
-import { getCatalogFacets, facetsSchema, facetValueSchema } from '../lib/api';
+import { getCatalogFacets, facetsSchema, facetBucketSchema } from '../lib/api';
 
 describe('Facets API', () => {
-  it('should parse facet value correctly', () => {
-    const facetValue = { value: 'Черный', count: 5 };
-    const result = facetValueSchema.safeParse(facetValue);
+  it('should parse facet bucket correctly', () => {
+    const facetBucket = { value_slug: 'chernyi', value_label_ru: 'Черный', count: 5 };
+    const result = facetBucketSchema.safeParse(facetBucket);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.value).toBe('Черный');
+      expect(result.data.value_slug).toBe('chernyi');
+      expect(result.data.value_label_ru).toBe('Черный');
       expect(result.data.count).toBe(5);
     }
   });
@@ -16,12 +17,12 @@ describe('Facets API', () => {
     const facetsData = {
       facets: {
         color: [
-          { value: 'Черный', count: 5 },
-          { value: 'Белый', count: 3 }
+          { value_slug: 'chernyi', value_label_ru: 'Черный', count: 5 },
+          { value_slug: 'belyi', value_label_ru: 'Белый', count: 3 }
         ],
         size: [
-          { value: 'S', count: 2 },
-          { value: 'M', count: 4 }
+          { value_slug: 's', value_label_ru: 'S', count: 2 },
+          { value_slug: 'm', value_label_ru: 'M', count: 4 }
         ]
       }
     };
@@ -30,7 +31,8 @@ describe('Facets API', () => {
     if (result.success) {
       expect(result.data.facets.color).toHaveLength(2);
       expect(result.data.facets.size).toHaveLength(2);
-      expect(result.data.facets.color[0].value).toBe('Черный');
+      expect(result.data.facets.color[0].value_slug).toBe('chernyi');
+      expect(result.data.facets.color[0].value_label_ru).toBe('Черный');
     }
   });
 
@@ -43,9 +45,9 @@ describe('Facets API', () => {
     }
   });
 
-  it('should handle invalid facet value', () => {
-    const invalidFacet = { value: 'Черный' }; // missing count
-    const result = facetValueSchema.safeParse(invalidFacet);
+  it('should handle invalid facet bucket', () => {
+    const invalidFacet = { value_slug: 'chernyi' }; // missing count
+    const result = facetBucketSchema.safeParse(invalidFacet);
     expect(result.success).toBe(false);
   });
 });

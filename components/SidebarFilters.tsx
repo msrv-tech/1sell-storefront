@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getCatalogFacets, getCatalogCategories, Facets, Category } from '../lib/api';
+import { getCatalogFacets, getCatalogCategories, Facets, FacetBucket, Category } from '../lib/api';
 import CategoryTree from './CategoryTree';
 
 interface SidebarFiltersProps {
@@ -42,7 +42,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         const params: any = {};
         if (category) params.category = category;
         if (searchQuery) params.q = searchQuery;
-        if (brand) params.brand = brand;
+        // brand теперь обрабатывается через динамические фильтры
         if (priceMin) params.price_min = priceMin;
         if (priceMax) params.price_max = priceMax;
         
@@ -57,23 +57,6 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         setFacets(facetsData);
       } catch (error) {
         console.error('Failed to load data:', error);
-        // Fallback для демо
-        setFacets({
-          facets: {
-            color: [
-              { value: 'Черный', count: 7 },
-              { value: 'Серый', count: 3 },
-              { value: 'Синий', count: 7 }
-            ],
-            size: [
-              { value: 'XS', count: 2 },
-              { value: 'S', count: 3 },
-              { value: 'M', count: 3 },
-              { value: 'L', count: 3 },
-              { value: 'XL', count: 1 }
-            ]
-          }
-        });
       } finally {
         setLoading(false);
       }
@@ -82,7 +65,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     loadData();
   }, [category, searchQuery, priceMin, priceMax, filters]);
 
-  const handleFilterChange = (facetName: string, value: string, checked: boolean) => {
+  const handleFilterChange = (facetName: string, valueSlug: string, checked: boolean) => {
     const newFilters = { ...filters };
     
     if (!newFilters[facetName]) {
@@ -90,11 +73,11 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     }
     
     if (checked) {
-      if (!newFilters[facetName].includes(value)) {
-        newFilters[facetName] = [...newFilters[facetName], value];
+      if (!newFilters[facetName].includes(valueSlug)) {
+        newFilters[facetName] = [...newFilters[facetName], valueSlug];
       }
     } else {
-      newFilters[facetName] = newFilters[facetName].filter(v => v !== value);
+      newFilters[facetName] = newFilters[facetName].filter(v => v !== valueSlug);
     }
     
     // Удаляем пустые массивы
@@ -113,7 +96,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
     onFiltersChange({});
   };
 
-  const renderFacetFilter = (facetName: string, values: any[]) => {
+  const renderFacetFilter = (facetName: string, values: FacetBucket[]) => {
     const facetLabels: { [key: string]: string } = {
       color: 'Цвет',
       size: 'Размер',
@@ -144,12 +127,13 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
         </h3>
         
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {values.slice(0, 10).map((facetValue) => {
-            const isChecked = filters[facetName]?.includes(facetValue.value) || false;
+          {values.slice(0, 10).map((facetBucket) => {
+            const isChecked = filters[facetName]?.includes(facetBucket.value_slug) || false;
+            const displayLabel = facetBucket.value_label_ru || facetBucket.value_slug;
             
             return (
               <label 
-                key={facetValue.value}
+                key={facetBucket.value_slug}
                 style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -162,10 +146,10 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  onChange={(e) => handleFilterChange(facetName, facetValue.value, e.target.checked)}
+                  onChange={(e) => handleFilterChange(facetName, facetBucket.value_slug, e.target.checked)}
                   style={{ margin: 0 }}
                 />
-                <span style={{ flex: 1 }}>{facetValue.value}</span>
+                <span style={{ flex: 1 }}>{displayLabel}</span>
                 <span style={{ 
                   fontSize: 12, 
                   color: '#6b7280',
@@ -175,7 +159,7 @@ const SidebarFilters: React.FC<SidebarFiltersProps> = ({
                   minWidth: 20,
                   textAlign: 'center'
                 }}>
-                  {facetValue.count}
+                  {facetBucket.count}
                 </span>
               </label>
             );

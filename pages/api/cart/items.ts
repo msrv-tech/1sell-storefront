@@ -16,19 +16,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
   const upstreamUrl = base.replace(/\/$/, '') + '/cart/items';
 
-  // Dev fallback без настроенного CORE_API
   if (!base) {
-    const id = String(req.query.cart_id || '');
-    if (!id) return res.status(400).json({ error: 'cart_id required' });
-    
-    if (req.method === 'POST') {
-      const etag = `"${Date.now()}"`;
-      res.setHeader('ETag', etag);
-      return res.status(201).json({ id, items: [], total: 0 });
-    }
-    
-    res.setHeader('Allow', 'POST');
-    return res.status(405).end('Method Not Allowed');
+    return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
   // Только POST поддерживается на этом endpoint

@@ -17,8 +17,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       try { return res.status(status).json(JSON.parse(text)); } catch { return res.status(status).send(text); }
     }
   } catch {}
-  // Fallback: no upstream — pretend success
-  return res.status(200).json({ merged: true });
+  return res.status(503).json({ error: 'Core API unavailable' });
 }
 
 

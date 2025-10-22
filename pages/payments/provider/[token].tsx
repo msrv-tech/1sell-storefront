@@ -19,7 +19,7 @@ export default function ProviderPayPage() {
   }
 
   useEffect(() => {
-    // auto confirm for demo after mount
+    // auto confirm after mount
     if (token) void confirm();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);

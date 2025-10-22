@@ -18,14 +18,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
 
     if (!response.ok) {
-      // Если Core API недоступен, возвращаем базовую конфигурацию
-      console.warn('Core API meta endpoint unavailable, using fallback config')
-      return res.status(200).json({
-        auth_mode: 'otp',
-        oauth_providers: ['google', 'vk'],
-        access_ttl_seconds: 900,
-        refresh_ttl_seconds: 2592000
-      })
+      console.error('Core API meta endpoint unavailable')
+      return res.status(503).json({ error: 'Core API unavailable' })
     }
 
     const config = await response.json()
@@ -35,13 +29,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(200).json(config)
   } catch (error) {
     console.error('Meta auth-config error:', error)
-    
-    // Fallback конфигурация при ошибке
-    res.status(200).json({
-      auth_mode: 'otp',
-      oauth_providers: ['google', 'vk'],
-      access_ttl_seconds: 900,
-      refresh_ttl_seconds: 2592000
-    })
+    return res.status(503).json({ error: 'Core API unavailable' })
   }
 }

@@ -8,7 +8,7 @@ import Header from "../components/Header";
 export default function CheckoutPage() {
   const router = useRouter();
   const { cart, clear } = useCart();
-  const [itemsJson, setItemsJson] = useState('[{"sku":"demo","qty":1}]');
+  const [itemsJson, setItemsJson] = useState('[]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [itemsError, setItemsError] = useState<string | null>(null);

@@ -17,8 +17,8 @@ export default function OrderConfirmationEmail({ orderId, email, total }: Props)
 }
 
 export const getServerSideProps: GetServerSideProps<Props> = async ({ query }) => {
-  const orderId = typeof query.orderId === 'string' ? query.orderId : 'o-demo'
-  const email = typeof query.email === 'string' ? query.email : 'user@example.com'
+  const orderId = typeof query.orderId === 'string' ? query.orderId : ''
+  const email = typeof query.email === 'string' ? query.email : ''
   const total = typeof query.total === 'string' ? query.total : '0'
   return { props: { orderId, email, total } }
 }

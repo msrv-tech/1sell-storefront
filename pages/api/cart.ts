@@ -17,23 +17,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
   const upstreamUrl = base.replace(/\/$/, '') + '/cart';
 
-  // Dev fallback без настроенного CORE_API
   if (!base) {
-    if (req.method === 'POST') {
-      const id = `c_${Math.random().toString(36).slice(2)}_${Date.now()}`;
-      const etag = `"${Date.now()}"`;
-      res.setHeader('ETag', etag);
-      return res.status(201).json({ id, items: [], total: 0 });
-    }
-    if (req.method === 'GET') {
-      const id = String(req.query.cart_id || '');
-      if (!id) return res.status(400).json({ error: 'cart_id required' });
-      const etag = `"${Date.now()}"`;
-      res.setHeader('ETag', etag);
-      return res.status(200).json({ id, items: [], total: 0 });
-    }
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).end('Method Not Allowed');
+    return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
   try {
