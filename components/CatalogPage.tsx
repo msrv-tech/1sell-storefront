@@ -32,6 +32,7 @@ const fetcher = async (key: string) => {
     }
   }
 
+
   return await listCatalogProducts(params);
 };
 
@@ -113,6 +114,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       }
     }
     
+    
     setQ(qp);
     setPage(p);
     setPageSize(ps);
@@ -120,7 +122,18 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
     setPriceMin(pmin);
     setPriceMax(pmax);
     setDynamicFilters(filters);
-  }, [router.asPath]);
+  }, [router.asPath, router.query]);
+
+  // Инициализация состояния при монтировании компонента
+  useEffect(() => {
+    const usp = new URLSearchParams(window.location.search);
+    const pmin = usp.get('price_min') || '';
+    const pmax = usp.get('price_max') || '';
+    
+    
+    setPriceMin(pmin);
+    setPriceMax(pmax);
+  }, []); // Пустой массив зависимостей - выполняется только при монтировании
   
   const key = useMemo(() => {
     const url = new URL("/catalog", "http://local");
