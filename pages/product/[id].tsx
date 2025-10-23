@@ -42,21 +42,32 @@ export default function ProductPage() {
   const allImages = useMemo(() => {
     const images: string[] = [];
     
-    // Приоритет: изображения выбранного оффера
+    // Приоритет 1: изображения выбранного оффера (если есть)
     if (selectedOffer?.images && selectedOffer.images.length > 0) {
       images.push(...selectedOffer.images);
     }
     
-    // Добавляем изображения продукта, если они еще не включены
+    // Приоритет 2: изображения продукта (если нет изображений оффера)
+    if (images.length === 0) {
+      const productImages = product?.images || [];
+      if (productImages.length > 0) {
+        images.push(...productImages);
+      }
+    }
+    
+    // Приоритет 3: основное изображение продукта (если нет других изображений)
+    if (images.length === 0 && product?.primary_image_url) {
+      images.push(product.primary_image_url);
+    }
+    
+    // Добавляем остальные изображения продукта, если они не дублируются
     const productImages = product?.images || [];
     const primaryImage = product?.primary_image_url;
     
-    // Добавляем основное изображение продукта, если оно не дублируется
     if (primaryImage && !images.includes(primaryImage)) {
-      images.unshift(primaryImage); // Добавляем в начало как приоритетное
+      images.push(primaryImage);
     }
     
-    // Добавляем остальные изображения продукта
     productImages.forEach(img => {
       if (img && !images.includes(img)) {
         images.push(img);

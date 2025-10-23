@@ -162,17 +162,18 @@ export default function Gallery({
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 1000,
-            cursor: 'pointer'
+            cursor: 'pointer',
+            padding: '40px 60px'
           }}
           onClick={() => setIsZoomed(false)}
         >
           <div style={{ 
             position: 'relative', 
-            maxWidth: '90vw', 
-            maxHeight: '90vh',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center'
+            justifyContent: 'center',
+            width: '100%',
+            height: '100%'
           }}>
             {/* Кнопка предыдущего изображения */}
             {images.length > 1 && (
@@ -182,17 +183,27 @@ export default function Gallery({
                   left: -60,
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  background: 'rgba(0, 0, 0, 0.7)',
+                  background: 'rgba(0, 0, 0, 0.8)',
                   color: 'white',
-                  border: 'none',
+                  border: '2px solid rgba(255, 255, 255, 0.3)',
                   borderRadius: '50%',
-                  width: 40,
-                  height: 40,
+                  width: 48,
+                  height: 48,
                   cursor: 'pointer',
-                  fontSize: '20px',
+                  fontSize: '24px',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center'
+                  justifyContent: 'center',
+                  transition: 'all 0.2s',
+                  zIndex: 1001
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.9)';
+                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.6)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.8)';
+                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -204,16 +215,20 @@ export default function Gallery({
             )}
 
             {/* Основное изображение */}
-            <SafeImage 
-              src={selectedImage} 
-              alt={`${alt} - увеличенное изображение`} 
-              width={800} 
-              height={600}
-              style={{ 
+            <img
+              src={selectedImage}
+              alt={`${alt} - увеличенное изображение`}
+              style={{
                 borderRadius: 8,
-                maxWidth: '100%',
-                maxHeight: '100%',
+                maxWidth: 'calc(100vw - 120px)',
+                maxHeight: 'calc(100vh - 80px)',
+                width: 'auto',
+                height: 'auto',
                 objectFit: 'contain'
+              }}
+              onError={(e) => {
+                const target = e.target as HTMLImageElement;
+                target.style.display = 'none';
               }}
             />
 
@@ -225,17 +240,27 @@ export default function Gallery({
                   right: -60,
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  background: 'rgba(0, 0, 0, 0.7)',
+                  background: 'rgba(0, 0, 0, 0.8)',
                   color: 'white',
-                  border: 'none',
+                  border: '2px solid rgba(255, 255, 255, 0.3)',
                   borderRadius: '50%',
-                  width: 40,
-                  height: 40,
+                  width: 48,
+                  height: 48,
                   cursor: 'pointer',
-                  fontSize: '20px',
+                  fontSize: '24px',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center'
+                  justifyContent: 'center',
+                  transition: 'all 0.2s',
+                  zIndex: 1001
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.9)';
+                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.6)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.8)';
+                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -252,17 +277,27 @@ export default function Gallery({
                 position: 'absolute',
                 top: 16,
                 right: 16,
-                background: 'rgba(0, 0, 0, 0.7)',
+                background: 'rgba(0, 0, 0, 0.8)',
                 color: 'white',
-                border: 'none',
+                border: '2px solid rgba(255, 255, 255, 0.3)',
                 borderRadius: '50%',
-                width: 40,
-                height: 40,
+                width: 48,
+                height: 48,
                 cursor: 'pointer',
-                fontSize: '20px',
+                fontSize: '24px',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center'
+                justifyContent: 'center',
+                transition: 'all 0.2s',
+                zIndex: 1001
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = 'rgba(0, 0, 0, 0.9)';
+                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.6)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = 'rgba(0, 0, 0, 0.8)';
+                e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
               }}
               onClick={(e) => {
                 e.stopPropagation();
