@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSession, setSession, Session } from "../lib/session";
 import { listOrdersDelta, Order } from "../lib/api";
-import type { Address, PaymentMethod } from "../lib/account_store";
 import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
@@ -9,11 +8,27 @@ import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
 import LoginForm from "../components/LoginForm";
 
+type AccountAddress = {
+  id: string;
+  line1: string;
+  city: string;
+  country: string;
+  is_default: boolean;
+};
+
+type AccountPaymentMethod = {
+  id: string;
+  type: 'card';
+  last4: string;
+  is_default: boolean;
+  status?: 'active' | 'inactive' | 'requires_action' | string;
+};
+
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [addresses, setAddresses] = useState<AccountAddress[]>([]);
+  const [methods, setMethods] = useState<AccountPaymentMethod[]>([]);
   const [adrLine1, setAdrLine1] = useState("");
   const [adrCity, setAdrCity] = useState("");
   const [adrCountry, setAdrCountry] = useState("");
@@ -27,6 +42,72 @@ export default function AccountPage() {
     const arr = await r.json();
     return Array.isArray(arr) ? arr[0] : null;
   })
+
+  const requestJson = useCallback(async (input: RequestInfo, init?: RequestInit) => {
+    const response = await fetch(input, init);
+    const text = await response.text();
+    let payload: any = null;
+
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = text;
+      }
+    }
+
+    if (!response.ok) {
+      const message = payload && typeof payload === 'object'
+        ? (payload.message as string) || (payload.error as string)
+        : undefined;
+      throw new Error(message || `Запрос завершился с кодом ${response.status}`);
+    }
+
+    return payload;
+  }, []);
+
+  const handleError = useCallback((error: unknown, fallback: string) => {
+    const message = error instanceof Error && error.message ? error.message : fallback;
+    show({ type: 'error', text: message });
+  }, [show]);
+
+  const refreshAddresses = useCallback(async (notifyOnError = true) => {
+    try {
+      const data = await requestJson('/api/account/addresses');
+      if (Array.isArray(data)) {
+        setAddresses(data as AccountAddress[]);
+      } else {
+        setAddresses([]);
+      }
+    } catch (error) {
+      console.error('Не удалось загрузить адреса', error);
+      if (notifyOnError) {
+        handleError(error, 'Не удалось загрузить адреса');
+      }
+    }
+  }, [requestJson, handleError]);
+
+  const refreshMethods = useCallback(async (notifyOnError = true) => {
+    try {
+      const data = await requestJson('/api/account/payment_methods');
+      if (Array.isArray(data)) {
+        setMethods(data as AccountPaymentMethod[]);
+      } else {
+        setMethods([]);
+      }
+    } catch (error) {
+      console.error('Не удалось загрузить платёжные методы', error);
+      if (notifyOnError) {
+        handleError(error, 'Не удалось загрузить платёжные методы');
+      }
+    }
+  }, [requestJson, handleError]);
+
+  const paymentStatusLabels = useMemo<Record<string, string>>(() => ({
+    active: 'активен',
+    inactive: 'отключен',
+    requires_action: 'требует действий',
+  }), []);
 
   useEffect(() => { setSess(getSession()); }, []);
   // OAuth callback via URL param
@@ -124,6 +205,17 @@ export default function AccountPage() {
     return () => clearInterval(id);
   }, [tracking, tracker]);
 
+  useEffect(() => {
+    if (!session) {
+      setAddresses([]);
+      setMethods([]);
+      return;
+    }
+
+    refreshAddresses();
+    refreshMethods();
+  }, [session, refreshAddresses, refreshMethods]);
+
   const handleLogin = (newSession: Session) => {
     setSess(newSession);
   };
@@ -186,17 +278,60 @@ export default function AccountPage() {
         <input placeholder="Строка адреса" value={adrLine1} onChange={(e) => setAdrLine1(e.target.value)} />
         <input placeholder="Город" value={adrCity} onChange={(e) => setAdrCity(e.target.value)} />
         <input placeholder="Страна" value={adrCountry} onChange={(e) => setAdrCountry(e.target.value)} />
-        <button disabled={!adrLine1 || !adrCity || !adrCountry} onClick={async () => {
-          const r = await fetch('/api/account/addresses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }) });
-          const a = await r.json(); setAddresses((prev) => [...prev, a]); setAdrLine1(""); setAdrCity(""); setAdrCountry(""); show({ type: 'success', text: 'Адрес добавлен' });
-        }}>Добавить</button>
+        <button
+          disabled={!adrLine1 || !adrCity || !adrCountry}
+          onClick={async () => {
+            try {
+              await requestJson('/api/account/addresses', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }),
+              });
+              await refreshAddresses();
+              setAdrLine1("");
+              setAdrCity("");
+              setAdrCountry("");
+              show({ type: 'success', text: 'Адрес добавлен' });
+            } catch (error) {
+              handleError(error, 'Не удалось добавить адрес');
+            }
+          }}
+        >Добавить</button>
       </div>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {addresses.map((a) => (
-          <li key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
-            <span>{a.line1}, {a.city}, {a.country} {a.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'PATCH' }); setAddresses((prev) => prev.map(x => ({ ...x, isDefault: x.id === a.id }))); show({ type: 'success', text: 'Адрес по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'DELETE' }); setAddresses((prev) => prev.filter(x => x.id !== a.id)); show({ type: 'success', text: 'Адрес удалён' }); }}>Удалить</button>
+          <li key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <span>{a.line1}, {a.city}, {a.country} {a.is_default ? '(по умолчанию)' : ''}</span>
+              <span style={{ fontSize: 12, color: '#666' }}>ID: {a.id}</span>
+            </div>
+            <button
+              disabled={a.is_default}
+              onClick={async () => {
+                try {
+                  await requestJson(`/api/account/addresses?id=${a.id}`, {
+                    method: 'PATCH',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ is_default: true }),
+                  });
+                  await refreshAddresses();
+                  show({ type: 'success', text: 'Адрес по умолчанию обновлён' });
+                } catch (error) {
+                  handleError(error, 'Не удалось обновить адрес');
+                }
+              }}
+            >Сделать по умолчанию</button>
+            <button
+              onClick={async () => {
+                try {
+                  await requestJson(`/api/account/addresses?id=${a.id}`, { method: 'DELETE' });
+                  await refreshAddresses();
+                  show({ type: 'success', text: 'Адрес удалён' });
+                } catch (error) {
+                  handleError(error, 'Не удалось удалить адрес');
+                }
+              }}
+            >Удалить</button>
           </li>
         ))}
       </ul>
@@ -206,18 +341,60 @@ export default function AccountPage() {
       <h2 style={{ marginTop: 24 }}>Платёжные методы</h2>
       <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <input placeholder="Последние 4 цифры" value={pmLast4} onChange={(e) => setPmLast4(e.target.value)} style={{ borderColor: pmLast4 && !/^[0-9]{4}$/.test(pmLast4) ? '#b00' : undefined }} />
-        <button disabled={!/^[0-9]{4}$/.test(pmLast4)} onClick={async () => {
-          const r = await fetch('/api/account/payment_methods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'card', last4: pmLast4 }) });
-          const m = await r.json(); setMethods((prev) => [...prev, m]); setPmLast4(""); show({ type: 'success', text: 'Карта добавлена' });
-        }}>Добавить карту</button>
+        <button
+          disabled={!/^[0-9]{4}$/.test(pmLast4)}
+          onClick={async () => {
+            try {
+              await requestJson('/api/account/payment_methods', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ type: 'card', last4: pmLast4 }),
+              });
+              await refreshMethods();
+              setPmLast4("");
+              show({ type: 'success', text: 'Карта добавлена' });
+            } catch (error) {
+              handleError(error, 'Не удалось добавить платёжный метод');
+            }
+          }}
+        >Добавить карту</button>
         {pmLast4 && !/^[0-9]{4}$/.test(pmLast4) && <div style={{ color: '#b00' }}>Введите последние 4 цифры</div>}
       </div>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {methods.map((m) => (
-          <li key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
-            <span>Карта **** {m.last4} {m.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'PATCH' }); setMethods((prev) => prev.map(x => ({ ...x, isDefault: x.id === m.id }))); show({ type: 'success', text: 'Метод по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'DELETE' }); setMethods((prev) => prev.filter(x => x.id !== m.id)); show({ type: 'success', text: 'Метод удалён' }); }}>Удалить</button>
+          <li key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <span>Карта **** {m.last4} {m.is_default ? '(по умолчанию)' : ''}</span>
+              <span style={{ fontSize: 12, color: '#666' }}>ID: {m.id}</span>
+              {m.status && <span style={{ fontSize: 12, color: '#555' }}>Статус: {paymentStatusLabels[m.status] || m.status}</span>}
+            </div>
+            <button
+              disabled={m.is_default}
+              onClick={async () => {
+                try {
+                  await requestJson(`/api/account/payment_methods?id=${m.id}`, {
+                    method: 'PATCH',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ is_default: true }),
+                  });
+                  await refreshMethods();
+                  show({ type: 'success', text: 'Метод по умолчанию обновлён' });
+                } catch (error) {
+                  handleError(error, 'Не удалось обновить платёжный метод');
+                }
+              }}
+            >Сделать по умолчанию</button>
+            <button
+              onClick={async () => {
+                try {
+                  await requestJson(`/api/account/payment_methods?id=${m.id}`, { method: 'DELETE' });
+                  await refreshMethods();
+                  show({ type: 'success', text: 'Метод удалён' });
+                } catch (error) {
+                  handleError(error, 'Не удалось удалить платёжный метод');
+                }
+              }}
+            >Удалить</button>
           </li>
         ))}
       </ul>

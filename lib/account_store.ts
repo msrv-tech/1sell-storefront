@@ -1,34 +1,150 @@
-export type Address = { id: string; line1: string; city: string; country: string; isDefault?: boolean };
-export type PaymentMethod = { id: string; type: 'card'; last4: string; isDefault?: boolean };
+export type Address = {
+  id: string;
+  line1: string;
+  city: string;
+  country: string;
+  is_default: boolean;
+};
 
-const KEY = 'sf_account_v1';
-type State = { addresses: Address[]; methods: PaymentMethod[] };
+export type PaymentMethodStatus = 'active' | 'inactive' | 'requires_action';
 
-function read(): State {
-  if (typeof window === 'undefined') return { addresses: [], methods: [] };
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}') as State } catch { return { addresses: [], methods: [] }; }
+export type PaymentMethod = {
+  id: string;
+  type: 'card';
+  last4: string;
+  is_default: boolean;
+  status?: PaymentMethodStatus;
+};
+
+type State = {
+  addresses: Address[];
+  methods: PaymentMethod[];
+};
+
+const state: State = {
+  addresses: [],
+  methods: [],
+};
+
+function cloneAddress(address: Address): Address {
+  return { ...address };
 }
-function write(s: State) { if (typeof window !== 'undefined') localStorage.setItem(KEY, JSON.stringify(s)); }
 
-export function listAddresses(): Address[] { return (read().addresses || []).slice(); }
-export function listMethods(): PaymentMethod[] { return (read().methods || []).slice(); }
-export function addAddress(a: Omit<Address,'id'>): Address {
-  const cur = read();
-  const id = `adr_${Math.random().toString(36).slice(2)}`;
-  const addr: Address = { id, ...a };
-  if (a.isDefault) cur.addresses.forEach(x => x.isDefault = false);
-  cur.addresses.push(addr); write(cur); return addr;
+function cloneMethod(method: PaymentMethod): PaymentMethod {
+  return { ...method };
 }
-export function addMethod(m: Omit<PaymentMethod,'id'>): PaymentMethod {
-  const cur = read();
-  const id = `pm_${Math.random().toString(36).slice(2)}`;
-  const pm: PaymentMethod = { id, ...m };
-  if (m.isDefault) cur.methods.forEach(x => x.isDefault = false);
-  cur.methods.push(pm); write(cur); return pm;
+
+function ensureDefaultAddress() {
+  if (state.addresses.length === 0) {
+    return;
+  }
+  if (!state.addresses.some((address) => address.is_default)) {
+    state.addresses[0].is_default = true;
+  }
 }
-export function removeAddress(id: string) { const cur = read(); cur.addresses = cur.addresses.filter(a => a.id !== id); write(cur); }
-export function removeMethod(id: string) { const cur = read(); cur.methods = cur.methods.filter(m => m.id !== id); write(cur); }
-export function setDefaultAddress(id: string) { const cur = read(); cur.addresses.forEach(a => a.isDefault = a.id === id); write(cur); }
-export function setDefaultMethod(id: string) { const cur = read(); cur.methods.forEach(m => m.isDefault = m.id === id); write(cur); }
 
+function ensureDefaultMethod() {
+  if (state.methods.length === 0) {
+    return;
+  }
+  if (!state.methods.some((method) => method.is_default)) {
+    state.methods[0].is_default = true;
+  }
+}
 
+export function devListAddresses(): Address[] {
+  return state.addresses.map(cloneAddress);
+}
+
+export function devListMethods(): PaymentMethod[] {
+  return state.methods.map(cloneMethod);
+}
+
+type AddressInput = {
+  line1: string;
+  city: string;
+  country: string;
+  is_default?: boolean;
+};
+
+type PaymentMethodInput = {
+  type: 'card';
+  last4: string;
+  is_default?: boolean;
+  status?: PaymentMethodStatus;
+};
+
+function randomId(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function devAddAddress(input: AddressInput): Address {
+  const address: Address = {
+    id: randomId('adr'),
+    line1: input.line1,
+    city: input.city,
+    country: input.country,
+    is_default: Boolean(input.is_default),
+  };
+
+  if (address.is_default) {
+    state.addresses.forEach((item) => {
+      item.is_default = false;
+    });
+  }
+
+  state.addresses.push(address);
+  ensureDefaultAddress();
+
+  return cloneAddress(address);
+}
+
+export function devAddMethod(input: PaymentMethodInput): PaymentMethod {
+  const method: PaymentMethod = {
+    id: randomId('pm'),
+    type: 'card',
+    last4: input.last4,
+    is_default: Boolean(input.is_default),
+    status: input.status ?? 'active',
+  };
+
+  if (method.is_default) {
+    state.methods.forEach((item) => {
+      item.is_default = false;
+    });
+  }
+
+  state.methods.push(method);
+  ensureDefaultMethod();
+
+  return cloneMethod(method);
+}
+
+export function devRemoveAddress(id: string) {
+  state.addresses = state.addresses.filter((address) => address.id !== id);
+  ensureDefaultAddress();
+}
+
+export function devRemoveMethod(id: string) {
+  state.methods = state.methods.filter((method) => method.id !== id);
+  ensureDefaultMethod();
+}
+
+export function devSetDefaultAddress(id: string) {
+  state.addresses.forEach((address) => {
+    address.is_default = address.id === id;
+  });
+  ensureDefaultAddress();
+}
+
+export function devSetDefaultMethod(id: string) {
+  state.methods.forEach((method) => {
+    method.is_default = method.id === id;
+  });
+  ensureDefaultMethod();
+}
+
+export function __resetDevAccountStore() {
+  state.addresses = [];
+  state.methods = [];
+}
