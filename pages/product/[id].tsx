@@ -9,6 +9,7 @@ import SafeHtmlRenderer from "../../components/SafeHtmlRenderer";
 import ReviewsSection from "../../components/ReviewsSection";
 import Header from "../../components/Header";
 import Gallery from "../../components/Gallery";
+import Breadcrumbs from "../../components/Breadcrumbs";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -152,51 +153,10 @@ export default function ProductPage() {
 
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
         {/* Хлебные крошки */}
-        <nav style={{ marginBottom: 24 }}>
-          <ol style={{
-            display: 'flex',
-            alignItems: 'center',
-            listStyle: 'none',
-            padding: 0,
-            margin: 0,
-            fontSize: 14,
-            color: '#6b7280'
-          }}>
-            <li>
-              <a
-                href="/"
-                style={{
-                  textDecoration: 'none',
-                  color: '#6b7280',
-                  transition: 'color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-              >
-                Главная
-              </a>
-            </li>
-            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
-            <li>
-              <a
-                href="/catalog"
-                style={{
-                  textDecoration: 'none',
-                  color: '#6b7280',
-                  transition: 'color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-              >
-                Каталог
-              </a>
-            </li>
-            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
-            <li style={{ color: '#111827', fontWeight: 500 }}>
-              {product.title}
-            </li>
-          </ol>
-        </nav>
+        <Breadcrumbs 
+          product={product} 
+          style={{ marginBottom: 24 }} 
+        />
 
         {/* Основной контент товара */}
         <div className="product-grid">
