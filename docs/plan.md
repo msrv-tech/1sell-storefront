@@ -11,3 +11,13 @@ step:
   produces: []
   acceptance: []
 ```
+
+```yaml
+step:
+  id: PLAN-SF-076
+  title: Корзина на фронте: cookie-first через BFF, fallback cart_id
+  task_ref: PLAN-SF-076
+  depends_on: []
+  produces: []
+  acceptance: []
+```

@@ -1,10 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
 import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./cart";
-import { 
-  serverCartDeleteItem, 
-  serverCartLoad, 
-  serverCartSyncItem
-} from "./cart_server";
+import { cartClient, ServerCart, ServerCartItem } from "./cart_client";
 import { useToast } from "./toast";
 
 type CartContextValue = {
@@ -12,7 +8,7 @@ type CartContextValue = {
   add: (p: { productId: string; title: string; qty?: number; price?: number }) => Promise<void>;
   remove: (productId: string) => Promise<void>;
   update: (productId: string, qty: number) => Promise<void>;
-  clear: () => void;
+  clear: () => Promise<void>;
   isLoading: boolean;
 };
 
@@ -23,23 +19,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const { show } = useToast();
 
-  useEffect(() => { setCart(readCart()); }, []);
-  useEffect(() => { writeCart(cart); }, [cart]);
+  // Удаляем старую логику localStorage - теперь используем только cookie-first подход
+  // useEffect(() => { setCart(readCart()); }, []);
+  // useEffect(() => { writeCart(cart); }, [cart]);
   
 
   const loadCartFromServer = useCallback(async () => {
     try {
-      const serverCart = await serverCartLoad();
-      if (serverCart) {
+      const response = await cartClient.getCart();
+      if (response.data) {
         // Преобразуем серверную корзину в локальную
         setCart({
-          items: serverCart.items.map(i => ({
-            productId: (i as any).offer_id || i.productId || '', // Используем offer_id из Core API
-            title: i.title || `Товар ${(i as any).offer_id || i.productId}`,
+          items: response.data.items.map(i => ({
+            productId: i.offer_id,
+            title: i.title || `Товар ${i.offer_id}`,
             qty: i.qty,
             price: i.price
           })),
-          total: serverCart.total
+          total: response.data.total
         });
       }
     } catch (e) {
@@ -87,12 +84,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setCart((c) => addToCart(c, { productId: offerId, title, qty, price }));
 
         const currentQty = cart.items.find(i => i.productId === offerId)?.qty || 0;
-        await serverCartSyncItem({ 
-          productId: offerId, 
+        const response = await cartClient.addItem({ 
+          offer_id: offerId, 
           title, 
           qty: currentQty + qty, 
           price 
         });
+
+        if (!response.data) {
+          throw new Error(response.error || 'Failed to add item to cart');
+        }
         
         // Перезагружаем корзину с сервера после успешного добавления
         await loadCartFromServer();
@@ -123,9 +124,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
 
       try {
-        await serverCartDeleteItem(productId);
-        // Перезагружаем корзину с сервера после успешного удаления
-        await loadCartFromServer();
+        const response = await cartClient.removeItem(productId);
+        if (!response.error) {
+          show({ type: 'success', text: 'Товар удален из корзины' });
+          // Перезагружаем корзину с сервера после успешного удаления
+          await loadCartFromServer();
+        } else {
+          throw new Error(response.error);
+        }
       } catch (e) {
         console.error('Failed to remove item from cart:', e);
         show({ type: 'error', text: 'Ошибка при удалении из корзины' });
@@ -146,16 +152,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
 
       try {
-        const item = cart.items.find(i => i.productId === productId);
-        if (item) {
-          await serverCartSyncItem({ 
-            productId, 
-            title: item.title, 
-            qty, 
-            price: item.price 
-          });
+        const response = await cartClient.updateItemQuantity(productId, qty);
+        if (!response.error) {
+          show({ type: 'success', text: 'Количество обновлено' });
           // Перезагружаем корзину с сервера после успешного обновления
           await loadCartFromServer();
+        } else {
+          throw new Error(response.error);
         }
       } catch (e) {
         console.error('Failed to update item quantity:', e);
@@ -166,7 +169,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     },
-    clear: () => setCart({ items: [] }),
+    clear: async () => {
+      setIsLoading(true);
+      try {
+        const response = await cartClient.clearCart();
+        if (!response.error) {
+          setCart({ items: [] });
+          show({ type: 'success', text: 'Корзина очищена' });
+        } else {
+          throw new Error(response.error);
+        }
+      } catch (e) {
+        console.error('Failed to clear cart:', e);
+        show({ type: 'error', text: 'Ошибка при очистке корзины' });
+      } finally {
+        setIsLoading(false);
+      }
+    },
   }), [cart, isLoading, show]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

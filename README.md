@@ -139,7 +139,7 @@ server {
 ### Структура проекта
 ```
 ├── components/          # React компоненты
-├── lib/                # Утилиты (cart_server, oauth_utils)
+├── lib/                # Утилиты (cart_client, oauth_utils)
 ├── pages/              # API routes (прокси к Core API)
 ├── public/             # Статические файлы
 └── styles/             # CSS стили

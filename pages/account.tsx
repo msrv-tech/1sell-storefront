@@ -5,7 +5,7 @@ import type { Address, PaymentMethod } from "../lib/account_store";
 import { useToast } from "../lib/toast";
 import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
-import { mergeCartWithUser } from "../lib/cart_server";
+import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
 import LoginForm from "../components/LoginForm";
 

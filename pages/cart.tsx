@@ -3,7 +3,7 @@ import { Container } from "../components/Container";
 import { Button } from "../components/Button";
 import Head from "next/head";
 import { useMemo, useState } from "react";
-import { applyPromo, CartError } from "../lib/cart_server";
+import { applyPromo, CartError } from "../lib/cart_client";
 import { useToast } from "../lib/toast";
 import Header from "../components/Header";
 

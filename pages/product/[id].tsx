@@ -10,11 +10,13 @@ import ReviewsSection from "../../components/ReviewsSection";
 import Header from "../../components/Header";
 import Gallery from "../../components/Gallery";
 import Breadcrumbs from "../../components/Breadcrumbs";
+import { useCart } from "../../lib/cart_context";
 
 export default function ProductPage() {
   const router = useRouter();
   const { id } = router.query;
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const { add: addToCart, isLoading: cartLoading } = useCart();
 
   // Загружаем данные товара
   const { data: product, error: productError } = useSWR<Product>(
@@ -37,6 +39,21 @@ export default function ProductPage() {
 
   const handleOfferChange = (offer: Offer) => {
     setSelectedOffer(offer);
+  };
+
+  const handleAddToCart = async () => {
+    if (!selectedOffer || !product || !selectedOffer.id) return;
+    
+    try {
+      await addToCart({
+        productId: selectedOffer.id,
+        title: product.title,
+        qty: 1,
+        price: selectedOffer.price?.amount
+      });
+    } catch (error) {
+      console.error('Failed to add to cart:', error);
+    }
   };
 
   // Объединяем изображения продукта и выбранного оффера
@@ -233,22 +250,33 @@ export default function ProductPage() {
                 }}>
                   {selectedOffer.price.amount.toLocaleString()} {selectedOffer.price.currency}
                 </div>
-                <button style={{
-                  width: '100%',
-                  padding: '16px 24px',
-                  backgroundColor: '#2563eb',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 8,
-                  fontSize: 16,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'background-color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.backgroundColor = '#1d4ed8'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.backgroundColor = '#2563eb'}
+                <button 
+                  onClick={handleAddToCart}
+                  disabled={cartLoading}
+                  style={{
+                    width: '100%',
+                    padding: '16px 24px',
+                    backgroundColor: cartLoading ? '#9ca3af' : '#2563eb',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    fontSize: 16,
+                    fontWeight: 600,
+                    cursor: cartLoading ? 'not-allowed' : 'pointer',
+                    transition: 'background-color 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!cartLoading) {
+                      (e.target as HTMLElement).style.backgroundColor = '#1d4ed8';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!cartLoading) {
+                      (e.target as HTMLElement).style.backgroundColor = '#2563eb';
+                    }
+                  }}
                 >
-                  В корзину
+                  {cartLoading ? 'Добавление...' : 'В корзину'}
                 </button>
               </div>
             )}
