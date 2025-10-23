@@ -226,17 +226,6 @@ export async function listCatalogProducts(params: {
 
   const data = await getJson<unknown>("/catalog/products", qp);
 
-  // Универсальный извлекатель массива из разных обёрток
-  const extractArray = (raw: unknown): unknown[] | null => {
-    if (Array.isArray(raw)) return raw as unknown[];
-    if (raw && typeof raw === 'object') {
-      const any = raw as Record<string, unknown>;
-      const candidate = any.items || any.results || any.data || (any as any).products;
-      if (Array.isArray(candidate)) return candidate as unknown[];
-    }
-    return null;
-  };
-
   const rawArray = extractArray(data);
   if (!rawArray) {
     if (process.env.NODE_ENV !== "production") {
