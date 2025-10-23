@@ -16,6 +16,9 @@ export default function CheckoutPage() {
   const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [redirectToken, setRedirectToken] = useState<string | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
+  const [providerStatus, setProviderStatus] = useState<string | null>(null);
+  const [providerMessage, setProviderMessage] = useState<string | null>(null);
   const [isPaid, setIsPaid] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -98,6 +101,9 @@ export default function CheckoutPage() {
     e.preventDefault();
     setError(null);
     setResult(null);
+    setPaymentStatus(null);
+    setProviderStatus(null);
+    setProviderMessage(null);
     setLoading(true);
     try {
       const intent = await createPaymentIntent(1000);
@@ -114,10 +120,26 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (!paymentIntent) return;
     setError(null);
+    setPaymentStatus(null);
+    setProviderStatus(null);
+    setProviderMessage(null);
     setLoading(true);
     try {
-      const res = await confirmPayment(paymentIntent);
-      if (res.status !== "succeeded") throw new Error("Оплата не прошла");
+      const res: any = await confirmPayment(paymentIntent);
+      const status: string | null = typeof res?.status === "string" ? res.status : null;
+      if (status) setPaymentStatus(status);
+      if (status === "requires_action" || status === "pending" || status === "processing") {
+        const msg = res?.message || res?.error_message || "Требуется дополнительное подтверждение платежа";
+        setError(msg);
+        return;
+      }
+      if (status === "failed" || status === "canceled" || status === "cancelled" || status === "declined") {
+        const msg = res?.error_message || res?.message || "Оплата отклонена";
+        throw new Error(msg);
+      }
+      if (status === "succeeded") {
+        setIsPaid(true);
+      }
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -128,14 +150,63 @@ export default function CheckoutPage() {
   async function redirectToProvider(e: React.MouseEvent) {
     e.preventDefault();
     setError(null);
+    setPaymentStatus(null);
+    setProviderStatus(null);
+    setProviderMessage(null);
     setLoading(true);
     try {
-      const base = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
-      const res = await fetch('/api/payments/provider/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1000, return_url: base + '/checkout' }) });
-      if (!res.ok) throw new Error('provider create failed');
-      const json = await res.json();
-      setRedirectToken(json.token);
-      await router.push(json.redirect_url);
+      const base = (process.env.NEXT_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '') || '').replace(/\/$/, "");
+      const returnUrl = base ? `${base}/checkout` : '/checkout';
+      const res = await fetch('/api/payments/provider/create', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ amount: 1000, return_url: returnUrl }),
+      });
+      const text = await res.text();
+      let json: any = null;
+      if (text) {
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = null;
+        }
+      }
+      if (json?.token) setRedirectToken(json.token);
+      const status: string | null = typeof json?.status === 'string' ? json.status : (res.status === 202 ? 'requires_action' : null);
+      if (status) setProviderStatus(status);
+      if (!res.ok && res.status !== 202) {
+        const msg = json?.error_message || json?.message || text || 'Ошибка провайдера';
+        throw new Error(msg);
+      }
+      if (status === 'failed' || status === 'canceled' || status === 'cancelled' || status === 'declined') {
+        const msg = json?.error_message || json?.message || 'Оплата отклонена провайдером';
+        throw new Error(msg);
+      }
+      if (status === 'requires_action') {
+        if (json?.redirect_url) {
+          await router.push(json.redirect_url);
+          return;
+        }
+        setProviderMessage('Провайдер запросил дополнительное действие. Следуйте инструкциям в личном кабинете.');
+        return;
+      }
+      if (json?.redirect_url) {
+        await router.push(json.redirect_url);
+        return;
+      }
+      if (status === 'succeeded') {
+        setProviderMessage('Оплата подтверждена провайдером.');
+        setIsPaid(true);
+        if (json?.return_url) {
+          await router.push(String(json.return_url));
+        }
+        return;
+      }
+      if (status) {
+        setProviderMessage(`Получен статус провайдера: ${status}`);
+      } else {
+        setProviderMessage('Провайдер вернул неожиданный ответ без redirect_url.');
+      }
     } catch (err: any) {
       setError(String(err?.message || err));
     } finally {
@@ -248,8 +319,14 @@ export default function CheckoutPage() {
         </div>
       </form>
       {isPaid && (<p style={{ marginTop: 8, color: '#2f855a' }}>Оплата подтверждена (paid=1)</p>)}
+      {paymentStatus && <p style={{ marginTop: 8, color: '#2563eb' }}>Статус платежа: {paymentStatus}</p>}
+      {providerStatus && <p style={{ marginTop: 4, color: providerStatus === 'succeeded' ? '#2f855a' : '#2563eb' }}>Статус провайдера: {providerStatus}</p>}
+      {providerMessage && <p style={{ marginTop: 4, color: '#555' }}>{providerMessage}</p>}
       {paymentIntent && (
         <p style={{ marginTop: 8, color: "#555" }}>PI: {paymentIntent}, secret: {clientSecret}</p>
+      )}
+      {redirectToken && (
+        <p style={{ marginTop: 4, color: "#6b7280" }}>Токен провайдера: {redirectToken}</p>
       )}
       {itemsError && <p style={{ color: "#b00" }}>Items: {itemsError}</p>}
       {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
