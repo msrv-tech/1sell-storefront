@@ -23,10 +23,7 @@ npm install
 ```
 
 ### 2. Настройка переменных окружения
-Скопируйте `env.headless.example` в `.env.local`:
-```bash
-cp env.headless.example .env.local
-```
+Создайте файл `.env.local` в корне проекта (если его ещё нет) и задайте в нём необходимые переменные:
 
 **Обязательные переменные:**
 - `CORE_API_BASE_URL` - URL Core API
