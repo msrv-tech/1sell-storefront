@@ -8,6 +8,7 @@ import OfferSelector from "../../components/OfferSelector";
 import SafeHtmlRenderer from "../../components/SafeHtmlRenderer";
 import ReviewsSection from "../../components/ReviewsSection";
 import Header from "../../components/Header";
+import Gallery from "../../components/Gallery";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -36,6 +37,34 @@ export default function ProductPage() {
   const handleOfferChange = (offer: Offer) => {
     setSelectedOffer(offer);
   };
+
+  // Объединяем изображения продукта и выбранного оффера
+  const allImages = useMemo(() => {
+    const images: string[] = [];
+    
+    // Приоритет: изображения выбранного оффера
+    if (selectedOffer?.images && selectedOffer.images.length > 0) {
+      images.push(...selectedOffer.images);
+    }
+    
+    // Добавляем изображения продукта, если они еще не включены
+    const productImages = product?.images || [];
+    const primaryImage = product?.primary_image_url;
+    
+    // Добавляем основное изображение продукта, если оно не дублируется
+    if (primaryImage && !images.includes(primaryImage)) {
+      images.unshift(primaryImage); // Добавляем в начало как приоритетное
+    }
+    
+    // Добавляем остальные изображения продукта
+    productImages.forEach(img => {
+      if (img && !images.includes(img)) {
+        images.push(img);
+      }
+    });
+    
+    return images;
+  }, [selectedOffer, product]);
 
   if (productError || offersError) {
     return (
@@ -159,44 +188,14 @@ export default function ProductPage() {
         </nav>
 
         {/* Основной контент товара */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, marginBottom: 48 }}>
-          {/* Левая колонка - изображения */}
+        <div className="product-grid">
+          {/* Левая колонка - медиа-галерея */}
           <div>
-            {(() => {
-              // Приоритет: изображение выбранного офера > основное изображение продукта
-              const primaryImage = selectedOffer?.images?.[0] || 
-                                 product.primary_image_url || 
-                                 (Array.isArray(product.images) ? product.images[0] : undefined);
-              
-              return primaryImage ? (
-                <img
-                  key={primaryImage} // Принудительное обновление при смене изображения
-                  src={primaryImage}
-                  alt={product.title}
-                  style={{
-                    width: '100%',
-                    height: 'auto',
-                    borderRadius: 8,
-                    border: '1px solid #e5e7eb'
-                  }}
-                />
-              ) : (
-                <div style={{
-                  width: '100%',
-                  aspectRatio: '1',
-                  backgroundColor: '#f3f4f6',
-                  borderRadius: 8,
-                  border: '1px solid #e5e7eb',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#9ca3af',
-                  fontSize: 16
-                }}>
-                  Изображение недоступно
-                </div>
-              );
-            })()}
+            <Gallery
+              images={allImages}
+              alt={product.title}
+              style={{ width: '100%' }}
+            />
           </div>
 
           {/* Правая колонка - информация о товаре */}
@@ -286,7 +285,7 @@ export default function ProductPage() {
         </div>
 
         {/* Характеристики товара и атрибуты офера */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48 }}>
+        <div className="product-specs-grid">
           {/* Характеристики товара */}
           <SpecsTable
             attributes={product.attributes || {}}

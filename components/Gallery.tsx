@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import SafeImage from './Image';
 
 interface GalleryProps {
@@ -6,11 +6,45 @@ interface GalleryProps {
   alt: string;
   className?: string;
   style?: React.CSSProperties;
+  showThumbnails?: boolean;
+  enableZoom?: boolean;
 }
 
-export default function Gallery({ images = [], alt, className, style }: GalleryProps) {
+export default function Gallery({ 
+  images = [], 
+  alt, 
+  className, 
+  style,
+  showThumbnails = true,
+  enableZoom = true
+}: GalleryProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
+
+  // Поддержка клавиатуры для навигации
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isZoomed) return;
+      
+      switch (e.key) {
+        case 'ArrowLeft':
+          e.preventDefault();
+          setSelectedIndex(prev => prev > 0 ? prev - 1 : images.length - 1);
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          setSelectedIndex(prev => prev < images.length - 1 ? prev + 1 : 0);
+          break;
+        case 'Escape':
+          e.preventDefault();
+          setIsZoomed(false);
+          break;
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isZoomed, images.length]);
 
   if (images.length === 0) {
     return (
@@ -43,9 +77,15 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
         <SafeImage 
           src={selectedImage} 
           alt={`${alt} - изображение ${selectedIndex + 1}`} 
-          width={400} 
-          height={300}
-          style={{ borderRadius: 8 }}
+          width={600} 
+          height={450}
+          priority={selectedIndex === 0}
+          style={{ 
+            borderRadius: 8,
+            width: '100%',
+            height: 'auto',
+            aspectRatio: '4/3'
+          }}
         />
         {images.length > 1 && (
           <div 
@@ -66,8 +106,9 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
       </div>
 
       {/* Миниатюры */}
-      {images.length > 1 && (
+      {images.length > 1 && showThumbnails && (
         <div 
+          className="gallery-thumbnails"
           style={{ 
             display: 'flex', 
             gap: 8, 
@@ -85,7 +126,9 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
                 borderRadius: 4,
                 overflow: 'hidden',
                 border: selectedIndex === index ? '2px solid #2563eb' : '2px solid transparent',
-                opacity: selectedIndex === index ? 1 : 0.7
+                opacity: selectedIndex === index ? 1 : 0.7,
+                transition: 'opacity 0.2s, border-color 0.2s',
+                minWidth: '60px'
               }}
               onClick={() => setSelectedIndex(index)}
             >
@@ -94,6 +137,11 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
                 alt={`${alt} - миниатюра ${index + 1}`} 
                 width={80} 
                 height={60}
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  aspectRatio: '4/3'
+                }}
               />
             </div>
           ))}
@@ -101,7 +149,7 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
       )}
 
       {/* Модальное окно для зума */}
-      {isZoomed && (
+      {isZoomed && enableZoom && (
         <div 
           style={{
             position: 'fixed',
@@ -109,7 +157,7 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
             left: 0,
             right: 0,
             bottom: 0,
-            background: 'rgba(0, 0, 0, 0.9)',
+            background: 'rgba(0, 0, 0, 0.95)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -118,14 +166,87 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
           }}
           onClick={() => setIsZoomed(false)}
         >
-          <div style={{ position: 'relative', maxWidth: '90vw', maxHeight: '90vh' }}>
+          <div style={{ 
+            position: 'relative', 
+            maxWidth: '90vw', 
+            maxHeight: '90vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            {/* Кнопка предыдущего изображения */}
+            {images.length > 1 && (
+              <button
+                style={{
+                  position: 'absolute',
+                  left: -60,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'rgba(0, 0, 0, 0.7)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: 40,
+                  height: 40,
+                  cursor: 'pointer',
+                  fontSize: '20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedIndex(prev => prev > 0 ? prev - 1 : images.length - 1);
+                }}
+              >
+                ‹
+              </button>
+            )}
+
+            {/* Основное изображение */}
             <SafeImage 
               src={selectedImage} 
               alt={`${alt} - увеличенное изображение`} 
               width={800} 
               height={600}
-              style={{ borderRadius: 8 }}
+              style={{ 
+                borderRadius: 8,
+                maxWidth: '100%',
+                maxHeight: '100%',
+                objectFit: 'contain'
+              }}
             />
+
+            {/* Кнопка следующего изображения */}
+            {images.length > 1 && (
+              <button
+                style={{
+                  position: 'absolute',
+                  right: -60,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'rgba(0, 0, 0, 0.7)',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: 40,
+                  height: 40,
+                  cursor: 'pointer',
+                  fontSize: '20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedIndex(prev => prev < images.length - 1 ? prev + 1 : 0);
+                }}
+              >
+                ›
+              </button>
+            )}
+
+            {/* Кнопка закрытия */}
             <button
               style={{
                 position: 'absolute',
@@ -138,7 +259,10 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
                 width: 40,
                 height: 40,
                 cursor: 'pointer',
-                fontSize: '20px'
+                fontSize: '20px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -147,6 +271,25 @@ export default function Gallery({ images = [], alt, className, style }: GalleryP
             >
               ×
             </button>
+
+            {/* Счетчик изображений */}
+            {images.length > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 16,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  background: 'rgba(0, 0, 0, 0.7)',
+                  color: 'white',
+                  padding: '8px 16px',
+                  borderRadius: 20,
+                  fontSize: '14px'
+                }}
+              >
+                {selectedIndex + 1} / {images.length}
+              </div>
+            )}
           </div>
         </div>
       )}

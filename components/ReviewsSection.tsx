@@ -22,9 +22,9 @@ const ReviewsSection: React.FC<ReviewsSectionProps> = ({ productId }) => {
       if (!isExpanded) return null; // Не загружаем, пока не развернуто
       return `reviews-${productId}-${index}`;
     },
-    async (key) => {
+    async (key, { data: currentData }) => {
       const index = parseInt(key.split('-').pop() || '0');
-      const cursor = index > 0 ? data?.[index - 1]?.pagination.cursor : undefined;
+      const cursor = index > 0 ? currentData?.[index - 1]?.pagination.cursor : undefined;
       return await getProductReviews(productId, cursor);
     },
     {

@@ -56,4 +56,64 @@ label { display: inline-block; margin-bottom: 4px; color: var(--sf-muted); }
 /* Cards */
 .sf-card { border: 1px solid var(--sf-border); border-radius: 12px; padding: 12px; background: #fff; }
 
+/* Product page responsive grid */
+.product-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  margin-bottom: 48px;
+}
+
+.product-specs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+}
+
+/* Gallery responsive styles */
+.gallery-thumbnails {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e0 #f7fafc;
+}
+
+.gallery-thumbnails::-webkit-scrollbar {
+  height: 6px;
+}
+
+.gallery-thumbnails::-webkit-scrollbar-track {
+  background: #f7fafc;
+  border-radius: 3px;
+}
+
+.gallery-thumbnails::-webkit-scrollbar-thumb {
+  background: #cbd5e0;
+  border-radius: 3px;
+}
+
+.gallery-thumbnails::-webkit-scrollbar-thumb:hover {
+  background: #a0aec0;
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .product-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  .product-specs-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  /* Adjust gallery for mobile */
+  .gallery-main-image {
+    aspect-ratio: 4/3;
+  }
+  
+  .gallery-thumbnails {
+    gap: 6px;
+  }
+}
+
 

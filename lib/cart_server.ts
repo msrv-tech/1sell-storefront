@@ -46,6 +46,17 @@ const setCartId = (cartId: string): void => {
 
 export type ServerCartItem = { productId: string; title?: string; qty: number; price?: number };
 
+export class CartError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+    public status: number
+  ) {
+    super(message);
+    this.name = 'CartError';
+  }
+}
+
 export async function serverCartSyncItem(item: ServerCartItem): Promise<void> {
   const coreApiBase = getCoreApiBase();
   const authToken = getAuthToken();

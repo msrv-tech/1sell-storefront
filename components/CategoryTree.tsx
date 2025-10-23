@@ -134,7 +134,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
         
         {hasChildren && isExpanded && (
           <div style={{ marginTop: 4 }}>
-            {category.children.map(child => renderCategory(child, level + 1, categoryPath))}
+            {category.children.map(child => renderCategory(child as Category & { children: Category[] }, level + 1, categoryPath))}
           </div>
         )}
       </div>
@@ -154,7 +154,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
       </h3>
       
       <div style={{ maxHeight: 400, overflowY: 'auto' }}>
-        {treeCategories.map(category => renderCategory(category, 0, ''))}
+        {treeCategories.map(category => renderCategory(category as Category & { children: Category[] }, 0, ''))}
       </div>
     </div>
   );

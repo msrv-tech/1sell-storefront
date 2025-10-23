@@ -2,6 +2,7 @@
  * Утилиты для защиты маршрутов и обработки ошибок аутентификации
  */
 
+import React from 'react'
 import { Session, getSession, setSession } from './session'
 import { useRouter } from 'next/router'
 import { useEffect, useState } from 'react'
