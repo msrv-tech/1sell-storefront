@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getSession, setSession, Session } from "../lib/session";
+import { Session } from "../lib/session";
 import { listOrdersDelta, Order } from "../lib/api";
 import type { Address, PaymentMethod } from "../lib/account_store";
 import { useToast } from "../lib/toast";
@@ -8,9 +8,15 @@ import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
 import LoginForm from "../components/LoginForm";
+import { AuthLoadingSpinner, authenticatedFetch, useAuthGuard } from "../lib/auth_guard";
 
 export default function AccountPage() {
-  const [session, setSess] = useState<Session>(null);
+  const {
+    session,
+    loading: authLoading,
+    login,
+    logout: guardLogout
+  } = useAuthGuard({ requireAuth: false });
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -23,12 +29,11 @@ export default function AccountPage() {
   const [tracking, setTracking] = useState(false);
   const [tracker] = useState(() => createOrdersTracker(4000));
   const { data: lastOrder } = useSWR(session ? '/api/orders/last' : null, async () => {
-    const r = await fetch('/api/orders?limit=1');
+    const r = await authenticatedFetch('/api/orders?limit=1');
     const arr = await r.json();
     return Array.isArray(arr) ? arr[0] : null;
   })
 
-  useEffect(() => { setSess(getSession()); }, []);
   // OAuth callback via URL param
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -65,8 +70,7 @@ export default function AccountPage() {
     
     if (oauthEmail && !session) {
       const s: Session = { email: oauthEmail, token: `oauth_${oauthProvider}_${Date.now()}` };
-      setSession(s);
-      setSess(s);
+      login(s);
       show({ type: 'success', text: `Вход через ${oauthProvider === 'google' ? 'Google' : 'VK'} выполнен` });
       // merge guest cart → user
       mergeCartWithUser(oauthEmail).catch((error) => {
@@ -77,15 +81,14 @@ export default function AccountPage() {
       const url = `${window.location.pathname}${usp.toString() ? '?' + usp.toString() : ''}${window.location.hash}`;
       window.history.replaceState(null, '', url);
     }
-  }, [session, show]);
+  }, [session, show, login]);
 
 
   function logout() {
-    setSession(null);
-    setSess(null);
     setOrders([]);
     tracker.stop();
     setTracking(false);
+    guardLogout();
   }
 
   useEffect(() => {
@@ -125,8 +128,17 @@ export default function AccountPage() {
   }, [tracking, tracker]);
 
   const handleLogin = (newSession: Session) => {
-    setSess(newSession);
+    login(newSession);
   };
+
+  if (authLoading) {
+    return (
+      <>
+        <Header />
+        <AuthLoadingSpinner />
+      </>
+    );
+  }
 
   if (!session) {
     return (
@@ -187,7 +199,7 @@ export default function AccountPage() {
         <input placeholder="Город" value={adrCity} onChange={(e) => setAdrCity(e.target.value)} />
         <input placeholder="Страна" value={adrCountry} onChange={(e) => setAdrCountry(e.target.value)} />
         <button disabled={!adrLine1 || !adrCity || !adrCountry} onClick={async () => {
-          const r = await fetch('/api/account/addresses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }) });
+          const r = await authenticatedFetch('/api/account/addresses', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }) });
           const a = await r.json(); setAddresses((prev) => [...prev, a]); setAdrLine1(""); setAdrCity(""); setAdrCountry(""); show({ type: 'success', text: 'Адрес добавлен' });
         }}>Добавить</button>
       </div>
@@ -195,8 +207,8 @@ export default function AccountPage() {
         {addresses.map((a) => (
           <li key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
             <span>{a.line1}, {a.city}, {a.country} {a.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'PATCH' }); setAddresses((prev) => prev.map(x => ({ ...x, isDefault: x.id === a.id }))); show({ type: 'success', text: 'Адрес по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/addresses?id=' + a.id, { method: 'DELETE' }); setAddresses((prev) => prev.filter(x => x.id !== a.id)); show({ type: 'success', text: 'Адрес удалён' }); }}>Удалить</button>
+            <button onClick={async () => { await authenticatedFetch('/api/account/addresses?id=' + a.id, { method: 'PATCH' }); setAddresses((prev) => prev.map(x => ({ ...x, isDefault: x.id === a.id }))); show({ type: 'success', text: 'Адрес по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
+            <button onClick={async () => { await authenticatedFetch('/api/account/addresses?id=' + a.id, { method: 'DELETE' }); setAddresses((prev) => prev.filter(x => x.id !== a.id)); show({ type: 'success', text: 'Адрес удалён' }); }}>Удалить</button>
           </li>
         ))}
       </ul>
@@ -207,7 +219,7 @@ export default function AccountPage() {
       <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <input placeholder="Последние 4 цифры" value={pmLast4} onChange={(e) => setPmLast4(e.target.value)} style={{ borderColor: pmLast4 && !/^[0-9]{4}$/.test(pmLast4) ? '#b00' : undefined }} />
         <button disabled={!/^[0-9]{4}$/.test(pmLast4)} onClick={async () => {
-          const r = await fetch('/api/account/payment_methods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'card', last4: pmLast4 }) });
+          const r = await authenticatedFetch('/api/account/payment_methods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'card', last4: pmLast4 }) });
           const m = await r.json(); setMethods((prev) => [...prev, m]); setPmLast4(""); show({ type: 'success', text: 'Карта добавлена' });
         }}>Добавить карту</button>
         {pmLast4 && !/^[0-9]{4}$/.test(pmLast4) && <div style={{ color: '#b00' }}>Введите последние 4 цифры</div>}
@@ -216,8 +228,8 @@ export default function AccountPage() {
         {methods.map((m) => (
           <li key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee' }}>
             <span>Карта **** {m.last4} {m.isDefault ? '(по умолчанию)' : ''}</span>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'PATCH' }); setMethods((prev) => prev.map(x => ({ ...x, isDefault: x.id === m.id }))); show({ type: 'success', text: 'Метод по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
-            <button onClick={async () => { await fetch('/api/account/payment_methods?id=' + m.id, { method: 'DELETE' }); setMethods((prev) => prev.filter(x => x.id !== m.id)); show({ type: 'success', text: 'Метод удалён' }); }}>Удалить</button>
+            <button onClick={async () => { await authenticatedFetch('/api/account/payment_methods?id=' + m.id, { method: 'PATCH' }); setMethods((prev) => prev.map(x => ({ ...x, isDefault: x.id === m.id }))); show({ type: 'success', text: 'Метод по умолчанию обновлён' }); }}>Сделать по умолчанию</button>
+            <button onClick={async () => { await authenticatedFetch('/api/account/payment_methods?id=' + m.id, { method: 'DELETE' }); setMethods((prev) => prev.filter(x => x.id !== m.id)); show({ type: 'success', text: 'Метод удалён' }); }}>Удалить</button>
           </li>
         ))}
       </ul>

@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listOrdersDelta, Order } from "../lib/api";
-import { getSession } from "../lib/session";
-import { useRouter } from "next/router";
 import Header from "../components/Header";
+import { AuthLoadingSpinner, useAuthGuard } from "../lib/auth_guard";
 
 export default function OrdersDeltaPage() {
-  const router = useRouter();
+  const { loading: authLoading, isAuthenticated } = useAuthGuard({ requireAuth: true, redirectTo: '/account' });
   const [orders, setOrders] = useState<Order[]>([]);
   const [updatedSince, setUpdatedSince] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isInitialLoad = useRef(false);
 
   async function loadMore() {
     setLoading(true);
@@ -26,13 +26,28 @@ export default function OrdersDeltaPage() {
   }
 
   useEffect(() => {
-    const s = getSession();
-    if (!s) {
-      router.replace('/account');
-      return;
-    }
+    if (authLoading || !isAuthenticated || isInitialLoad.current) return;
+    isInitialLoad.current = true;
     void loadMore();
-  }, [router]);
+  }, [authLoading, isAuthenticated]);
+
+  if (authLoading) {
+    return (
+      <>
+        <Header />
+        <AuthLoadingSpinner />
+      </>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <Header />
+        <AuthLoadingSpinner />
+      </>
+    );
+  }
 
   return (
     <>
