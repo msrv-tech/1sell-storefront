@@ -31,6 +31,11 @@ cp env.headless.example .env.local
 **Обязательные переменные:**
 - `CORE_API_BASE_URL` - URL Core API
 
+**Переменные для мониторинга:**
+- `NEXT_PUBLIC_APP_ENV` — окружение (`development`, `staging`, `production`)
+- `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` — DSN для клиента и сервера (для staging можно использовать `NEXT_PUBLIC_SENTRY_DSN_STAGING` и `SENTRY_DSN_STAGING`)
+- `NEXT_PUBLIC_METRICS_ENDPOINT` — путь для отправки Web Vitals (по умолчанию `/api/metrics/webvitals`)
+
 **Конфигурация из Core API:**
 - OAuth credentials (Google, VK) загружаются автоматически через `/meta/auth-config`
 - Настройки аутентификации (OTP, пароли) приходят из Core API

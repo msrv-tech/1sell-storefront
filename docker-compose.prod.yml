@@ -7,6 +7,10 @@ services:
     environment:
       - CORE_API_BASE_URL=${CORE_API_BASE_URL:-http://localhost:8080/api/v1}
       - NEXT_PUBLIC_CORE_API_BASE_URL=${CORE_API_BASE_URL:-http://localhost:8080/api/v1}
+      - NEXT_PUBLIC_APP_ENV=production
+      - NEXT_PUBLIC_METRICS_ENDPOINT=/api/metrics/webvitals
+      - NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN:-}
+      - SENTRY_DSN=${SENTRY_DSN:-}
     ports:
       - "3000:3000"
     healthcheck:

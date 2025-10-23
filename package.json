@@ -19,6 +19,9 @@
     "swr": "2.2.5",
     "zod": "^3.23.8"
   },
+  "optionalDependencies": {
+    "@sentry/nextjs": "^7.114.0"
+  },
   "devDependencies": {
     "@playwright/test": "1.48.2",
     "@storybook/addon-essentials": "^8.6.14",
