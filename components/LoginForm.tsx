@@ -27,7 +27,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
   // Обновляем конфигурацию OAuth при загрузке
   useEffect(() => {
     if (authConfig) {
-      updateOAuthConfig(authConfig)
+      updateOAuthConfig(authConfig as unknown as { [key: string]: unknown; oauth_providers?: unknown })
     }
   }, [authConfig])
 
