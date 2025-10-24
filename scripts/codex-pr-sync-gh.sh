@@ -6,7 +6,7 @@ set -euo pipefail
 # Auth: gh auth login   (должен быть доступ READ/WRITE к репо)
 
 DRY_RUN=true
-DELETE_REMOTE=false
+DELETE_REMOTE=true
 AUTHOR_FILTER="codex"         # автор PR (логин), можно "" чтобы не фильтровать по автору
 LABEL_FILTER=""               # метка PR (например "codex"), можно несколько через запятую
 MAIN_BRANCH="main"
