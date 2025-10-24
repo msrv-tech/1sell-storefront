@@ -1,7 +1,7 @@
 /**
- * Retry utility with exponential backoff
- * For network/5xx errors - retry with exponential backoff
- * For 4xx errors - do not retry
+ * Повтор выполнения с экспоненциальной задержкой
+ * Для сетевых и 5xx ошибок выполняем повторные попытки
+ * Для 4xx ошибок повторов нет
  */
 
 export interface RetryOptions {
@@ -23,24 +23,21 @@ export async function withRetry<T>(
       return await fn();
     } catch (error) {
       lastError = error as Error;
-      
-      // Don't retry on 4xx errors (client errors)
-      if (error && typeof error === 'object' && 'status' in error) {
-        const status = (error as any).status;
-        if (status >= 400 && status < 500) {
-          throw error;
-        }
+
+      // Прекращаем попытки, если ошибка не подпадает под критерии повторных запросов
+      if (!isRetryableError(error)) {
+        throw error;
       }
       
-      // Don't retry on last attempt
+      // Не повторяем на последней попытке
       if (attempt === maxRetries) {
         break;
       }
-      
-      // Calculate delay with exponential backoff
+
+      // Вычисляем задержку с экспоненциальным ростом
       const delay = Math.min(baseDelay * Math.pow(2, attempt), maxDelay);
-      
-      // Add jitter to prevent thundering herd
+
+      // Добавляем джиттер, чтобы избежать одновременных повторов
       const jitter = Math.random() * 0.1 * delay;
       const totalDelay = delay + jitter;
       
@@ -54,25 +51,29 @@ export async function withRetry<T>(
 }
 
 /**
- * Check if error is retryable (network/5xx errors)
+ * Проверяем, можно ли повторить операцию после ошибки (сетевые и 5xx ошибки)
  */
 export function isRetryableError(error: any): boolean {
   if (!error) return false;
-  
-  // Network errors
-  if (error.name === 'TypeError' && error.message.includes('fetch')) {
+
+  const errorName = typeof error.name === 'string' ? error.name : '';
+  const errorMessage = typeof error.message === 'string' ? error.message.toLowerCase() : '';
+
+  // Сетевые ошибки
+  if (errorName === 'TypeError' && errorMessage.includes('fetch')) {
     return true;
   }
-  
-  // 5xx server errors
-  if (error.status >= 500) {
+
+  // Ошибки таймаута
+  if (errorName === 'AbortError') {
     return true;
   }
-  
-  // Timeout errors
-  if (error.name === 'AbortError') {
+
+  // Ошибки сервера 5xx
+  const status = (error as { status?: number }).status;
+  if (typeof status === 'number' && status >= 500) {
     return true;
   }
-  
+
   return false;
 }

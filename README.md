@@ -23,13 +23,15 @@ npm install
 ```
 
 ### 2. Настройка переменных окружения
-Скопируйте `env.headless.example` в `.env.local`:
-```bash
-cp env.headless.example .env.local
-```
+Создайте файл `.env.local` в корне проекта (если его ещё нет) и задайте в нём необходимые переменные:
 
 **Обязательные переменные:**
 - `CORE_API_BASE_URL` - URL Core API
+
+**Переменные для мониторинга:**
+- `NEXT_PUBLIC_APP_ENV` — окружение (`development`, `staging`, `production`)
+- `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` — DSN для клиента и сервера (для staging можно использовать `NEXT_PUBLIC_SENTRY_DSN_STAGING` и `SENTRY_DSN_STAGING`)
+- `NEXT_PUBLIC_METRICS_ENDPOINT` — путь для отправки Web Vitals (по умолчанию `/api/metrics/webvitals`)
 
 **Конфигурация из Core API:**
 - OAuth credentials (Google, VK) загружаются автоматически через `/meta/auth-config`
@@ -48,7 +50,7 @@ npm run dev
 - **Каталог товаров**: Проксирование запросов в Core API
 - **Корзина**: Управление через Core API
 - **Профиль пользователя**: Данные из Core API
-- **Поиск и фильтрация**: Проксирование в Core API
+- **Поиск и фильтрация**: Проксирование в Core API; все фасетные фильтры собраны в `SidebarFilters`, отдельный компонент `DynamicFilters` удалён как дублирующий функциональность
 
 ### 🔧 Технические особенности
 - **Next.js 14** с App Router
@@ -95,6 +97,12 @@ npm run dev
 - Защищенные маршруты требуют валидный токен
 - Редирект на страницу входа при отсутствии токена
 
+### Утилиты аутентификации на клиенте
+- `useAuthGuard` — хук для проверки сессии в компонентах. Возвращает состояние авторизации, методы `login/logout` и выполняет редирект при необходимости.
+- `AuthLoadingSpinner` — готовый индикатор проверки авторизации для состояний загрузки.
+- `authenticatedFetch` — обёртка над `fetch`, автоматически добавляющая токен и вызывающая обработку 401/403 ошибок.
+- Пример использования в `pages/account.tsx` и `pages/orders.tsx`.
+
 ## 📊 Мониторинг
 
 ### Логирование
@@ -139,7 +147,7 @@ server {
 ### Структура проекта
 ```
 ├── components/          # React компоненты
-├── lib/                # Утилиты (cart_server, oauth_utils)
+├── lib/                # Утилиты (cart_client, oauth_utils)
 ├── pages/              # API routes (прокси к Core API)
 ├── public/             # Статические файлы
 └── styles/             # CSS стили

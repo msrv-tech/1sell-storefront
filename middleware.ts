@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { SESSION_COOKIE_NAME, validateSessionToken } from './lib/server/session-token'
+
+function buildLoginUrl(request: NextRequest, pathname: string) {
+  const loginUrl = new URL('/account', request.url)
+  loginUrl.searchParams.set('redirect', pathname)
+  return loginUrl
+}
 
 /**
  * Middleware для обработки аутентификации и авторизации
  */
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Публичные маршруты, которые не требуют аутентификации
@@ -31,21 +38,22 @@ export function middleware(request: NextRequest) {
     return pathname.startsWith(route)
   })
 
-  // Если это публичный маршрут, пропускаем
-  if (isPublicRoute) {
-    return NextResponse.next()
+  const requiresAuth = !isPublicRoute
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value
+
+  if (!sessionToken) {
+    return requiresAuth ? NextResponse.redirect(buildLoginUrl(request, pathname)) : NextResponse.next()
   }
 
-  // Для защищенных маршрутов проверяем аутентификацию
-  const sessionToken = request.cookies.get('session_token')?.value
+  const validation = await validateSessionToken(sessionToken)
 
-  // В реальном приложении здесь была бы проверка JWT токена
-  // Проверяем наличие токена аутентификации
-  if (!sessionToken && pathname.startsWith('/orders')) {
-    // Редиректим на страницу входа
-    const loginUrl = new URL('/account', request.url)
-    loginUrl.searchParams.set('redirect', pathname)
-    return NextResponse.redirect(loginUrl)
+  if (!validation.valid) {
+    const response = requiresAuth
+      ? NextResponse.redirect(buildLoginUrl(request, pathname))
+      : NextResponse.next()
+
+    response.cookies.delete(SESSION_COOKIE_NAME)
+    return response
   }
 
   return NextResponse.next()

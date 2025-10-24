@@ -2,9 +2,10 @@
  * Утилиты для защиты маршрутов и обработки ошибок аутентификации
  */
 
+import React from 'react'
 import { Session, getSession, setSession } from './session'
 import { useRouter } from 'next/router'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 export interface AuthGuardOptions {
   redirectTo?: string
@@ -16,9 +17,12 @@ export interface AuthGuardOptions {
  * Хук для защиты компонентов
  */
 export function useAuthGuard(options: AuthGuardOptions = {}) {
-  const [session, setSessionState] = useState<Session>(null)
-  const [loading, setLoading] = useState(true)
   const router = useRouter()
+  const [session, setSessionState] = useState<Session>(() => {
+    if (typeof window === 'undefined') return null
+    return getSession()
+  })
+  const [loading, setLoading] = useState(true)
 
   const {
     redirectTo = '/account',
@@ -26,32 +30,79 @@ export function useAuthGuard(options: AuthGuardOptions = {}) {
     onUnauthorized
   } = options
 
+  const syncSession = useCallback(() => {
+    const current = getSession()
+    setSessionState(current)
+    return current
+  }, [])
+
   useEffect(() => {
-    const currentSession = getSession()
-    setSessionState(currentSession)
+    if (typeof window === 'undefined') {
+      setLoading(false)
+      return
+    }
+
+    const currentSession = syncSession()
 
     if (requireAuth && !currentSession) {
       if (onUnauthorized) {
         onUnauthorized()
       } else {
-        router.push(redirectTo)
+        void router.push(redirectTo)
       }
     }
 
     setLoading(false)
-  }, [requireAuth, redirectTo, onUnauthorized, router])
+  }, [requireAuth, redirectTo, onUnauthorized, router, syncSession])
 
-  const logout = () => {
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    const handleStorage = () => {
+      syncSession()
+    }
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        syncSession()
+      }
+    }
+
+    window.addEventListener('storage', handleStorage)
+    window.addEventListener('focus', handleStorage)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('focus', handleStorage)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [syncSession])
+
+  const login = useCallback((nextSession: Session) => {
+    setSession(nextSession)
+    setSessionState(nextSession)
+  }, [])
+
+  const logout = useCallback(() => {
     setSession(null)
     setSessionState(null)
-    router.push('/')
-  }
+    void router.push('/')
+  }, [router])
+
+  const refresh = useCallback(() => {
+    return syncSession()
+  }, [syncSession])
+
+  const isAuthenticated = useMemo(() => !!session, [session])
 
   return {
     session,
     loading,
-    isAuthenticated: !!session,
-    logout
+    isAuthenticated,
+    login,
+    logout,
+    refresh
   }
 }
 

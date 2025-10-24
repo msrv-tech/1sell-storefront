@@ -9,6 +9,8 @@ export const productSchema = z
         external_id: z.string().optional(),
         title: z.string(),
         description: z.string().optional(),
+        description_html: z.string().optional().nullable(), // Готовый HTML от бэкенда
+        description_md: z.string().optional().nullable(), // Markdown (если нужен)
         brand: z.string().optional(),
         category: z.string().optional().nullable(),
         // Новое поле из обновленного контракта
@@ -76,6 +78,32 @@ export const offerSchema = z
       .passthrough();
 
 export type Offer = z.infer<typeof offerSchema>;
+
+// Схемы для отзывов согласно контракту 0.1.28
+export const reviewSchema = z.object({
+  id: z.string(),
+  product_id: z.string(),
+  user_id: z.string().optional(),
+  user_name: z.string().optional(),
+  rating: z.number().min(1).max(5),
+  title: z.string().optional(),
+  content: z.string().optional(),
+  created_at: z.string(),
+  updated_at: z.string().optional(),
+  verified: z.boolean().optional(),
+});
+
+export const reviewsResponseSchema = z.object({
+  reviews: z.array(reviewSchema),
+  pagination: z.object({
+    cursor: z.string().optional(),
+    has_more: z.boolean(),
+    total: z.number().optional(),
+  }),
+});
+
+export type Review = z.infer<typeof reviewSchema>;
+export type ReviewsResponse = z.infer<typeof reviewsResponseSchema>;
 
 // Схемы для фасетов (контракт 0.1.25)
 export const facetBucketSchema = z.object({
@@ -198,17 +226,6 @@ export async function listCatalogProducts(params: {
 
   const data = await getJson<unknown>("/catalog/products", qp);
 
-  // Универсальный извлекатель массива из разных обёрток
-  const extractArray = (raw: unknown): unknown[] | null => {
-    if (Array.isArray(raw)) return raw as unknown[];
-    if (raw && typeof raw === 'object') {
-      const any = raw as Record<string, unknown>;
-      const candidate = any.items || any.results || any.data || (any as any).products;
-      if (Array.isArray(candidate)) return candidate as unknown[];
-    }
-    return null;
-  };
-
   const rawArray = extractArray(data);
   if (!rawArray) {
     if (process.env.NODE_ENV !== "production") {
@@ -320,7 +337,7 @@ const extractArray = (raw: unknown): unknown[] | null => {
 const pdpCache = new Map<string, { data: any; timestamp: number; updatedAt?: string }>();
 const CACHE_TTL = 60 * 1000; // 60 секунд
 
-// API функции для PDP (Product Detail Page)
+// API функции для PDP (Product Detail Page) - обновлено для контракта 0.1.28
 export async function getProduct(productId: string): Promise<Product> {
   const cacheKey = `product:${productId}`;
   const cached = pdpCache.get(cacheKey);
@@ -331,14 +348,10 @@ export async function getProduct(productId: string): Promise<Product> {
   }
   
   const fetchProduct = async () => {
-    // Используем новый параметр ids согласно контракту 0.1.26
-    const data = await getJson<unknown>("/catalog/products", { ids: productId });
-    const products = extractArray(data);
-    if (!products || products.length === 0) {
-      throw new Error("Product not found");
-    }
-
-    const parsed = productSchema.safeParse(products[0]);
+    // Используем API endpoint через наш storefront
+    const data = await getJson<unknown>(`/catalog/products/${productId}`, {});
+    
+    const parsed = productSchema.safeParse(data);
     if (!parsed.success) {
       console.error("Invalid Product payload:", parsed.error);
       throw new Error("Invalid Product payload");
@@ -354,7 +367,7 @@ export async function getProduct(productId: string): Promise<Product> {
     pdpCache.set(cacheKey, {
       data: product,
       timestamp: Date.now(),
-      updatedAt: product.updated_at
+      updatedAt: product.updated_at || undefined
     });
     
     return product;
@@ -408,6 +421,52 @@ export async function getProductOffers(productId: string): Promise<Offer[]> {
     // Если есть кэшированная версия, используем её даже если она устарела
     if (cached) {
       console.warn('Using stale cached offers due to fetch error:', error);
+      return cached.data;
+    }
+    throw error;
+  }
+}
+
+export async function getProductReviews(productId: string, cursor?: string): Promise<ReviewsResponse> {
+  const cacheKey = `reviews:${productId}:${cursor || 'initial'}`;
+  const cached = pdpCache.get(cacheKey);
+  
+  // Проверяем кэш
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data;
+  }
+  
+  const fetchReviews = async () => {
+    const params: Record<string, string> = {};
+    if (cursor) {
+      params.cursor = cursor;
+    }
+    
+    const data = await getJson<unknown>(`/catalog/products/${productId}/reviews`, params);
+    
+    const parsed = reviewsResponseSchema.safeParse(data);
+    if (!parsed.success) {
+      console.error("Invalid Reviews payload:", parsed.error);
+      throw new Error("Invalid Reviews payload");
+    }
+    
+    return parsed.data;
+  };
+  
+  try {
+    const reviews = await withRetry(fetchReviews, { maxRetries: 3 });
+    
+    // Кэшируем результат
+    pdpCache.set(cacheKey, {
+      data: reviews,
+      timestamp: Date.now()
+    });
+    
+    return reviews;
+  } catch (error) {
+    // Если есть кэшированная версия, используем её даже если она устарела
+    if (cached) {
+      console.warn('Using stale cached reviews due to fetch error:', error);
       return cached.data;
     }
     throw error;

@@ -15,7 +15,7 @@ export function humanizeKey(key: string): string {
 /**
  * Рендерит значение атрибута в читабельном виде
  * Массивы отображаются как чипы
- * Объекты сериализуются в строку
+ * Объекты с value_label_ru извлекают это значение
  * Пустые значения не отображаются
  */
 export function renderAttributeValue(value: any): string | string[] | null {
@@ -25,10 +25,21 @@ export function renderAttributeValue(value: any): string | string[] | null {
 
   if (Array.isArray(value)) {
     if (value.length === 0) return null;
-    return value.map(String);
+    return value.map(item => {
+      // Если элемент массива - объект с value_label_ru, извлекаем его
+      if (typeof item === 'object' && item !== null && item.value_label_ru) {
+        return item.value_label_ru;
+      }
+      return String(item);
+    });
   }
 
   if (typeof value === 'object') {
+    // Если это объект с value_label_ru (например, из атрибутов офера), извлекаем значение
+    if (value.value_label_ru) {
+      return value.value_label_ru;
+    }
+    // Для других объектов используем JSON
     try {
       return JSON.stringify(value, null, 2);
     } catch {

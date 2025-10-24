@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useToast } from '../lib/toast'
 import { setSession, Session } from '../lib/session'
-import { mergeCartWithUser } from '../lib/cart_server'
+import { mergeCartWithUser } from '../lib/cart_client'
 import { useAuthConfig } from '../lib/hooks/useAuthConfig'
 import { updateOAuthConfig } from '../lib/oauth_utils'
 

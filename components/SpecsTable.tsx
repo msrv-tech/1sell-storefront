@@ -24,7 +24,21 @@ const SpecsTable: React.FC<SpecsTableProps> = ({
       humanizedKey: humanizeKey(key),
       renderedValue: renderAttributeValue(value)
     }))
-    .filter(entry => entry.renderedValue !== null);
+    .filter(entry => entry.renderedValue !== null)
+    .reduce((acc, entry) => {
+      // Универсальная дедупликация: убираем дубли по ключу и значению
+      const isDuplicate = acc.some(existing => 
+        existing.humanizedKey === entry.humanizedKey && 
+        JSON.stringify(existing.renderedValue) === JSON.stringify(entry.renderedValue)
+      );
+      
+      if (!isDuplicate) {
+        acc.push(entry);
+      }
+      
+      return acc;
+    }, [] as Array<{ key: string; humanizedKey: string; renderedValue: any }>);
+
 
   if (attributeEntries.length === 0) {
     return null;
@@ -41,68 +55,50 @@ const SpecsTable: React.FC<SpecsTableProps> = ({
         {title}
       </h3>
       
-      {/* Десктопная версия - таблица */}
-      <div className="hidden md:block">
-        <table className="w-full border-collapse text-sm">
-          <tbody>
-            {attributeEntries.map(({ key, humanizedKey, renderedValue }) => (
-              <tr key={key} className="border-b border-gray-200">
-                <td className="py-3 font-medium text-gray-700 w-2/5 align-top">
-                  {humanizedKey}
-                </td>
-                <td className="py-3 text-gray-600 align-top">
-                  {Array.isArray(renderedValue) ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {renderedValue.map((item, index) => (
-                        <span
-                          key={index}
-                          className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs font-medium"
-                        >
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="whitespace-pre-wrap">
-                      {renderedValue}
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Мобильная версия - список */}
-      <div className="block md:hidden">
-        <div className="flex flex-col gap-3">
-          {attributeEntries.map(({ key, humanizedKey, renderedValue }) => (
-            <div key={key} className="p-3 bg-gray-50 rounded-lg border border-gray-200">
-              <div className="text-sm font-medium text-gray-700 mb-1.5">
-                {humanizedKey}
-              </div>
-              <div className="text-sm text-gray-600">
-                {Array.isArray(renderedValue) ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {renderedValue.map((item, index) => (
-                      <span
-                        key={index}
-                        className="bg-gray-200 text-gray-700 px-2 py-1 rounded text-xs font-medium"
-                      >
-                        {item}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="whitespace-pre-wrap">
-                    {renderedValue}
-                  </span>
-                )}
-              </div>
+      {/* Универсальная версия - простой список */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {attributeEntries.map(({ key, humanizedKey, renderedValue }) => (
+          <div key={key} style={{ 
+            padding: '12px', 
+            backgroundColor: '#f9fafb', 
+            borderRadius: '8px', 
+            border: '1px solid #e5e7eb' 
+          }}>
+            <div style={{ 
+              fontSize: '14px', 
+              fontWeight: '500', 
+              marginBottom: '6px', 
+              color: '#374151' 
+            }}>
+              {humanizedKey}
             </div>
-          ))}
-        </div>
+            <div style={{ fontSize: '14px', color: '#6b7280' }}>
+              {Array.isArray(renderedValue) ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {renderedValue.map((item, index) => (
+                    <span
+                      key={index}
+                      style={{
+                        backgroundColor: '#e5e7eb',
+                        color: '#374151',
+                        padding: '4px 8px',
+                        borderRadius: '4px',
+                        fontSize: '12px',
+                        fontWeight: '500'
+                      }}
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span style={{ whiteSpace: 'pre-wrap' }}>
+                  {renderedValue}
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -1,16 +1,22 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { useState, useEffect } from "react";
-import useSWR, { mutate } from "swr";
+import { useState, useEffect, useMemo } from "react";
+import useSWR from "swr";
 import { getProduct, getProductOffers, Product, Offer } from "../../lib/api";
 import SpecsTable from "../../components/SpecsTable";
 import OfferSelector from "../../components/OfferSelector";
+import SafeHtmlRenderer from "../../components/SafeHtmlRenderer";
+import ReviewsSection from "../../components/ReviewsSection";
 import Header from "../../components/Header";
+import Gallery from "../../components/Gallery";
+import Breadcrumbs from "../../components/Breadcrumbs";
+import { useCart } from "../../lib/cart_context";
 
 export default function ProductPage() {
   const router = useRouter();
   const { id } = router.query;
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const { add: addToCart, isLoading: cartLoading } = useCart();
 
   // Загружаем данные товара
   const { data: product, error: productError } = useSWR<Product>(
@@ -24,15 +30,6 @@ export default function ProductPage() {
     () => getProductOffers(id as string)
   );
 
-  // Очищаем кэш при смене товара
-  useEffect(() => {
-    if (id) {
-      // Очищаем кэш для предыдущих товаров
-      mutate(`product-${id}`, undefined, { revalidate: false });
-      mutate(`offers-${id}`, undefined, { revalidate: false });
-    }
-  }, [id]);
-
   // Устанавливаем первый офер как выбранный по умолчанию
   useEffect(() => {
     if (offers && offers.length > 0 && !selectedOffer) {
@@ -43,6 +40,60 @@ export default function ProductPage() {
   const handleOfferChange = (offer: Offer) => {
     setSelectedOffer(offer);
   };
+
+  const handleAddToCart = async () => {
+    if (!selectedOffer || !product || !selectedOffer.id) return;
+    
+    try {
+      await addToCart({
+        productId: selectedOffer.id,
+        title: product.title,
+        qty: 1,
+        price: selectedOffer.price?.amount
+      });
+    } catch (error) {
+      console.error('Failed to add to cart:', error);
+    }
+  };
+
+  // Объединяем изображения продукта и выбранного оффера
+  const allImages = useMemo(() => {
+    const images: string[] = [];
+    
+    // Приоритет 1: изображения выбранного оффера (если есть)
+    if (selectedOffer?.images && selectedOffer.images.length > 0) {
+      images.push(...selectedOffer.images);
+    }
+    
+    // Приоритет 2: изображения продукта (если нет изображений оффера)
+    if (images.length === 0) {
+      const productImages = product?.images || [];
+      if (productImages.length > 0) {
+        images.push(...productImages);
+      }
+    }
+    
+    // Приоритет 3: основное изображение продукта (если нет других изображений)
+    if (images.length === 0 && product?.primary_image_url) {
+      images.push(product.primary_image_url);
+    }
+    
+    // Добавляем остальные изображения продукта, если они не дублируются
+    const productImages = product?.images || [];
+    const primaryImage = product?.primary_image_url;
+    
+    if (primaryImage && !images.includes(primaryImage)) {
+      images.push(primaryImage);
+    }
+    
+    productImages.forEach(img => {
+      if (img && !images.includes(img)) {
+        images.push(img);
+      }
+    });
+    
+    return images;
+  }, [selectedOffer, product]);
 
   if (productError || offersError) {
     return (
@@ -119,83 +170,20 @@ export default function ProductPage() {
 
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
         {/* Хлебные крошки */}
-        <nav style={{ marginBottom: 24 }}>
-          <ol style={{
-            display: 'flex',
-            alignItems: 'center',
-            listStyle: 'none',
-            padding: 0,
-            margin: 0,
-            fontSize: 14,
-            color: '#6b7280'
-          }}>
-            <li>
-              <a
-                href="/"
-                style={{
-                  textDecoration: 'none',
-                  color: '#6b7280',
-                  transition: 'color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-              >
-                Главная
-              </a>
-            </li>
-            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
-            <li>
-              <a
-                href="/catalog"
-                style={{
-                  textDecoration: 'none',
-                  color: '#6b7280',
-                  transition: 'color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-              >
-                Каталог
-              </a>
-            </li>
-            <li style={{ margin: '0 8px', color: '#d1d5db' }}>/</li>
-            <li style={{ color: '#111827', fontWeight: 500 }}>
-              {product.title}
-            </li>
-          </ol>
-        </nav>
+        <Breadcrumbs 
+          product={product} 
+          style={{ marginBottom: 24 }} 
+        />
 
         {/* Основной контент товара */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, marginBottom: 48 }}>
-          {/* Левая колонка - изображения */}
+        <div className="product-grid">
+          {/* Левая колонка - медиа-галерея */}
           <div>
-            {product.primary_image_url ? (
-              <img
-                src={product.primary_image_url}
-                alt={product.title}
-                style={{
-                  width: '100%',
-                  height: 'auto',
-                  borderRadius: 8,
-                  border: '1px solid #e5e7eb'
-                }}
-              />
-            ) : (
-              <div style={{
-                width: '100%',
-                aspectRatio: '1',
-                backgroundColor: '#f3f4f6',
-                borderRadius: 8,
-                border: '1px solid #e5e7eb',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#9ca3af',
-                fontSize: 16
-              }}>
-                Изображение недоступно
-              </div>
-            )}
+            <Gallery
+              images={allImages}
+              alt={product.title}
+              style={{ width: '100%' }}
+            />
           </div>
 
           {/* Правая колонка - информация о товаре */}
@@ -220,7 +208,7 @@ export default function ProductPage() {
               </p>
             )}
 
-            {product.description && (
+            {product.description_html && (
               <div style={{ marginBottom: 24 }}>
                 <h2 style={{ 
                   fontSize: 18, 
@@ -230,13 +218,10 @@ export default function ProductPage() {
                 }}>
                   Описание
                 </h2>
-                <p style={{ 
-                  fontSize: 14, 
-                  color: '#6b7280', 
-                  lineHeight: 1.6 
-                }}>
-                  {product.description}
-                </p>
+                <SafeHtmlRenderer 
+                  html={product.description_html} 
+                  className="text-gray-600 leading-relaxed"
+                />
               </div>
             )}
 
@@ -265,22 +250,33 @@ export default function ProductPage() {
                 }}>
                   {selectedOffer.price.amount.toLocaleString()} {selectedOffer.price.currency}
                 </div>
-                <button style={{
-                  width: '100%',
-                  padding: '16px 24px',
-                  backgroundColor: '#2563eb',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: 8,
-                  fontSize: 16,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'background-color 0.2s'
-                }}
-                onMouseEnter={(e) => (e.target as HTMLElement).style.backgroundColor = '#1d4ed8'}
-                onMouseLeave={(e) => (e.target as HTMLElement).style.backgroundColor = '#2563eb'}
+                <button 
+                  onClick={handleAddToCart}
+                  disabled={cartLoading}
+                  style={{
+                    width: '100%',
+                    padding: '16px 24px',
+                    backgroundColor: cartLoading ? '#9ca3af' : '#2563eb',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: 8,
+                    fontSize: 16,
+                    fontWeight: 600,
+                    cursor: cartLoading ? 'not-allowed' : 'pointer',
+                    transition: 'background-color 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!cartLoading) {
+                      (e.target as HTMLElement).style.backgroundColor = '#1d4ed8';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!cartLoading) {
+                      (e.target as HTMLElement).style.backgroundColor = '#2563eb';
+                    }
+                  }}
                 >
-                  В корзину
+                  {cartLoading ? 'Добавление...' : 'В корзину'}
                 </button>
               </div>
             )}
@@ -288,7 +284,7 @@ export default function ProductPage() {
         </div>
 
         {/* Характеристики товара и атрибуты офера */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48 }}>
+        <div className="product-specs-grid">
           {/* Характеристики товара */}
           <SpecsTable
             attributes={product.attributes || {}}
@@ -303,6 +299,9 @@ export default function ProductPage() {
             />
           )}
         </div>
+
+        {/* Секция отзывов */}
+        <ReviewsSection productId={product.id || ''} />
       </div>
     </>
   );

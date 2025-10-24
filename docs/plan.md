@@ -4,9 +4,9 @@
 
 ```yaml
 step:
-  id: PLAN-SF-073
-  title: PDP — отображение всех атрибутов товара и текущего офера
-  task_ref: PLAN-SF-073
+  id: PLAN-SF-077
+  title: Checkout UI: форма заказа, создание заказа через BFF
+  task_ref: PLAN-SF-077
   depends_on: []
   produces: []
   acceptance: []
@@ -14,9 +14,19 @@ step:
 
 ```yaml
 step:
-  id: PLAN-SF-074
-  title: PDP — загрузка ProductDetail, оферов и рендер Markdown-описаний
-  task_ref: PLAN-SF-074
+  id: PLAN-SF-078
+  title: Оплата: интеграция с эмулятором, статусы paid/failed
+  task_ref: PLAN-SF-078
+  depends_on: []
+  produces: []
+  acceptance: []
+```
+
+```yaml
+step:
+  id: PLAN-SF-079
+  title: Guest UX: CTA после оплаты, passwordless вход, signed-link
+  task_ref: PLAN-SF-079
   depends_on: []
   produces: []
   acceptance: []

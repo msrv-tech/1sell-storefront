@@ -1,10 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 /**
- * Cart Items API proxy to Core
+ * Cart Items API proxy to Core with cookie-first approach
  * POST /api/cart/items - добавить или обновить позицию в корзине
  * 
  * Поддерживает:
+ * - Cookie-first подход (HttpOnly cookies для cart_id)
+ * - Fallback на cart_id query параметр
  * - ETag в ответах
  * - If-Match через тело запроса (if_match)
  * - Idempotency-Key для POST
@@ -29,8 +31,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const url = new URL(upstreamUrl);
     
-    // Добавляем cart_id в query параметры если есть
-    const cartId = String(req.query.cart_id || '');
+    // Cookie-first подход: приоритет HttpOnly cookie, fallback на query параметр
+    const cartIdFromCookie = req.cookies.cart_id;
+    const cartIdFromQuery = String(req.query.cart_id || '');
+    
+    const cartId = cartIdFromCookie || cartIdFromQuery;
+    
     if (cartId) {
       url.searchParams.set('cart_id', cartId);
     }
@@ -66,6 +72,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const text = await upstream.text();
     const status = upstream.status;
+
+    // Обрабатываем cookie для cart_id при успешном ответе
+    if (status === 200 || status === 201) {
+      try {
+        const data = JSON.parse(text);
+        if (data.id || data.cart_id) {
+          const cartId = data.id || data.cart_id;
+          // Устанавливаем HttpOnly cookie для cart_id
+          res.setHeader('Set-Cookie', `cart_id=${cartId}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`); // 30 дней
+        }
+      } catch (e) {
+        // Игнорируем ошибки парсинга JSON
+      }
+    }
 
     // Обрабатываем специфичные ошибки
     if (status === 401 || status === 403 || status === 409 || status === 422) {

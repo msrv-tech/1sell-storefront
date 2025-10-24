@@ -13,6 +13,10 @@ services:
       - NODE_ENV=development
       - CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1
       - NEXT_PUBLIC_CORE_API_BASE_URL=http://192.168.2.138:8000/api/v1
+      - NEXT_PUBLIC_APP_ENV=development
+      - NEXT_PUBLIC_METRICS_ENDPOINT=/api/metrics/webvitals
+      - NEXT_PUBLIC_SENTRY_DSN=
+      - SENTRY_DSN=
     command: npm run dev
 
 volumes:

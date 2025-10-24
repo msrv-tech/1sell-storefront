@@ -19,6 +19,5 @@ export const Basic: Story = {
   args: {
     products,
     onAdd: () => {},
-    t: (k: string) => ({ add_to_cart: 'В корзину' } as any)[k] || k,
   }
 }

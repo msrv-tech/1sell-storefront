@@ -8,7 +8,7 @@ test('redirect payment flow', async ({ page }) => {
   await page.route('**/api/payments/provider/create', async route => {
     if (route.request().method() === 'POST') {
       const base = 'http://localhost:3000';
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'pt-redirect', redirect_url: base + '/payments/provider/pt-redirect?amount=1000&return_url=' + encodeURIComponent(base + '/checkout') }) });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token: 'pt-redirect', status: 'requires_action', redirect_url: base + '/payments/provider/pt-redirect?amount=1000&return_url=' + encodeURIComponent(base + '/checkout') }) });
       return;
     }
     await route.continue();

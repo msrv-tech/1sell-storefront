@@ -1,4 +1,4 @@
-import { applyPromo } from "../lib/cart_server";
+import { applyPromo } from "../lib/cart_client";
 import fetch from 'cross-fetch';
 
 jest.mock('cross-fetch', () => jest.fn());
