@@ -1,46 +1,39 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { proxyRequest, resolveCoreBaseUrl } from "../../../lib/proxy";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
-  const coreBase = base.endsWith("/") ? base : base + "/";
-  const buildUrl = (suffix: string) => {
-    const u = new URL(suffix, coreBase); // preserve base path (/api/v1/)
-    const allowed = new Set(["category", "q", "page", "pageSize", "sort", "price_min", "price_max", "ids"]);
-    
-    // Добавляем поддержку динамических фильтров
-    for (const [k, v] of Object.entries(req.query)) {
-      if (typeof v === "string" && allowed.has(k)) {
-        u.searchParams.set(k, v);
-      } else if (typeof v === "string" && k.startsWith("filter_")) {
-        // Поддерживаем параметры вида filter_color, filter_size и т.д.
-        const filterName = k.replace("filter_", "");
-        u.searchParams.set(filterName, v);
+  await proxyRequest(req, res, resolveCoreBaseUrl(), 'catalog/products', {
+    allowedMethods: ['GET'],
+    copyQuery: false,
+    transformUrl: (url, request) => {
+      const allowed = new Set(["category", "q", "page", "pageSize", "sort", "price_min", "price_max", "ids"]);
+      Object.entries(request.query).forEach(([key, value]) => {
+        if (typeof value !== 'string') {
+          return;
+        }
+
+        if (allowed.has(key)) {
+          url.searchParams.set(key, value);
+          return;
+        }
+
+        if (key.startsWith('filter_')) {
+          const filterName = key.replace('filter_', '');
+          url.searchParams.set(filterName, value);
+        }
+      });
+
+      const filtersParam = request.query.filters;
+      if (typeof filtersParam === 'string') {
+        url.searchParams.set('filters', filtersParam);
       }
-    }
-    
-    // Передаем фильтры как JSON параметр в Core API
-    const filtersParam = req.query.filters;
-    if (typeof filtersParam === "string") {
-      u.searchParams.set("filters", filtersParam);
-    }
-    
-    return u;
-  };
-  try {
-    let upstream = await fetch(buildUrl("catalog/products").toString(), { headers: { accept: "application/json" } });
-    if (upstream.status === 404) {
-      upstream = await fetch(buildUrl("catalog/products/").toString(), { headers: { accept: "application/json" } });
-    }
-    const text = await upstream.text();
-    res.status(upstream.status);
-    res.setHeader("content-type", upstream.headers.get("content-type") || "application/json");
-    if (upstream.ok) {
-      res.setHeader("cache-control", "public, max-age=30, s-maxage=60, stale-while-revalidate=120");
-    }
-    res.send(text);
-  } catch (e: any) {
-    res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });
-  }
+    },
+    onResponse: (upstream, response) => {
+      if (upstream.ok) {
+        response.setHeader('cache-control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+      }
+    },
+  });
 }
 
 
