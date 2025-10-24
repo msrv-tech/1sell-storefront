@@ -1,101 +1,17 @@
 import { useRouter } from "next/router";
 import Link from "next/link";
-import { useMemo, useState, useEffect } from "react";
-import { getCatalogCategories, Category } from "../../lib/api";
+import { useState, useEffect } from "react";
 import { formatCategoryPath, getCategoryPathSegments } from "../../lib/category-utils";
-import { getCategoryPathTitle, getCategoryTitle } from "../../lib/category-title-utils";
+import { getCategoryPathTitle } from "../../lib/category-title-utils";
 import CatalogPage from "../../components/CatalogPage";
-import CatalogPageLayout from "../../components/CatalogPageLayout";
-
-// Компонент для отображения элемента хлебных крошек категории
-function CategoryBreadcrumbItem({ segment, segmentPath, isLast }: { 
-  segment: string; 
-  segmentPath: string; 
-  isLast: boolean; 
-}) {
-  const [segmentTitle, setSegmentTitle] = useState<string>(segment.charAt(0).toUpperCase() + segment.slice(1));
-
-  useEffect(() => {
-    getCategoryTitle(segment).then(title => {
-      setSegmentTitle(title);
-    }).catch(error => {
-      console.warn(`Failed to get category title for ${segment}:`, error);
-      setSegmentTitle(segment.charAt(0).toUpperCase() + segment.slice(1));
-    });
-  }, [segment]);
-
-  return (
-    <li style={{ display: 'flex', alignItems: 'center' }}>
-      <span style={{ margin: '0 8px', color: '#d1d5db' }}>/</span>
-      {isLast ? (
-        <span style={{ color: '#111827', fontWeight: 500 }}>
-          {segmentTitle}
-        </span>
-      ) : (
-        <Link 
-          href={`/catalog/${segmentPath}`}
-          style={{ 
-            textDecoration: 'none', 
-            color: '#6b7280',
-            transition: 'color 0.2s'
-          }}
-          onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-          onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-        >
-          {segmentTitle}
-        </Link>
-      )}
-    </li>
-  );
-}
-
-// Компонент для отображения элемента хлебных крошек категории
-function CategoryBreadcrumbItem({ segment, segmentPath, isLast }: { 
-  segment: string; 
-  segmentPath: string; 
-  isLast: boolean; 
-}) {
-  const [segmentTitle, setSegmentTitle] = useState<string>(segment.charAt(0).toUpperCase() + segment.slice(1));
-
-  useEffect(() => {
-    getCategoryTitle(segment).then(title => {
-      setSegmentTitle(title);
-    }).catch(error => {
-      console.warn(`Failed to get category title for ${segment}:`, error);
-      setSegmentTitle(segment.charAt(0).toUpperCase() + segment.slice(1));
-    });
-  }, [segment]);
-
-  return (
-    <li style={{ display: 'flex', alignItems: 'center' }}>
-      <span style={{ margin: '0 8px', color: '#d1d5db' }}>/</span>
-      {isLast ? (
-        <span style={{ color: '#111827', fontWeight: 500 }}>
-          {segmentTitle}
-        </span>
-      ) : (
-        <Link 
-          href={`/catalog/${segmentPath}`}
-          style={{ 
-            textDecoration: 'none', 
-            color: '#6b7280',
-            transition: 'color 0.2s'
-          }}
-          onMouseEnter={(e) => (e.target as HTMLElement).style.color = '#2563eb'}
-          onMouseLeave={(e) => (e.target as HTMLElement).style.color = '#6b7280'}
-        >
-          {segmentTitle}
-        </Link>
-      )}
-    </li>
-  );
-}
+import Header from "../../components/Header";
+import CategoryBreadcrumbItem from "../../components/CategoryBreadcrumbItem";
 
 export default function CategoryPage() {
   const router = useRouter();
   const categoryPath = Array.isArray(router.query.category) ? router.query.category.join('/') : (router.query.category || "");
   const [categoryTitle, setCategoryTitle] = useState<string>("Каталог");
-  const canonicalPath = categoryPath ? `/catalog/${categoryPath}` : "/catalog";
+  const categorySegments = getCategoryPathSegments(categoryPath);
 
   // Получаем информацию о текущей категории для breadcrumbs
   useEffect(() => {
@@ -112,14 +28,9 @@ export default function CategoryPage() {
     });
   }, [categoryPath]);
 
-  const segments = useMemo(() => getCategoryPathSegments(categoryPath), [categoryPath]);
-
   return (
-    <CatalogPageLayout
-      title={categoryTitle}
-      description={`Каталог товаров ${categoryTitle} с фильтрами и поиском`}
-      canonicalPath={canonicalPath}
-    >
+    <>
+      <Header />
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
         {/* Breadcrumbs */}
         <nav style={{ marginBottom: 16 }}>
@@ -161,9 +72,9 @@ export default function CategoryPage() {
                 Каталог
               </Link>
             </li>
-            {segments.map((segment, index) => {
-              const segmentPath = segments.slice(0, index + 1).join('/');
-              const isLast = index === segments.length - 1;
+            {categorySegments.map((segment, index) => {
+              const segmentPath = categorySegments.slice(0, index + 1).join('/');
+              const isLast = index === categorySegments.length - 1;
               return (
                 <CategoryBreadcrumbItem
                   key={index}
@@ -182,6 +93,6 @@ export default function CategoryPage() {
           showCategoryTree={true}
         />
       </div>
-    </CatalogPageLayout>
+    </>
   );
 }
