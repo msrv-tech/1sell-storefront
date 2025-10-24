@@ -52,20 +52,20 @@ export default function OrdersDeltaPage() {
   return (
     <>
       <Header />
-      
+
       <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
         <h1>Дельта заказов</h1>
-      <button onClick={loadMore} disabled={loading} style={{ marginBottom: 12 }}>
-        {loading ? "Загрузка..." : "Загрузить ещё"}
-      </button>
-      {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {orders.map((o) => (
-          <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
-            <div>#{o.id} — {o.status} — {o.total}</div>
-          </li>
-        ))}
-      </ul>
+        <button onClick={loadMore} disabled={loading} style={{ marginBottom: 12 }}>
+          {loading ? "Загрузка..." : "Загрузить ещё"}
+        </button>
+        {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
+        <ul style={{ listStyle: "none", padding: 0 }}>
+          {orders.map((o) => (
+            <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
+              <div>#{o.id} — {o.status} — {o.total}</div>
+            </li>
+          ))}
+        </ul>
       </div>
     </>
   );
