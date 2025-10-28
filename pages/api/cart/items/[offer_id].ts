@@ -35,11 +35,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const url = new URL(upstreamUrl);
     
-    // Добавляем cart_id в query параметры если есть
-    const cartId = String(req.query.cart_id || '');
-    if (cartId) {
-      url.searchParams.set('cart_id', cartId);
-    }
+    // Cookie-first: приоритет HttpOnly cookie, затем query параметр
+    const cartIdFromCookie = req.cookies.cart_id;
+    const cartIdFromQuery = String(req.query.cart_id || '');
+    const cartId = cartIdFromCookie || cartIdFromQuery;
+    if (cartId) url.searchParams.set('cart_id', cartId);
 
     // Подготовка заголовков для проксирования
     const headers: HeadersInit = {

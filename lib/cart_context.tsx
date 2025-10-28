@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
-import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty } from "./cart";
+import { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty, recalc } from "./cart";
 import { cartClient, ServerCart, ServerCartItem } from "./cart_client";
 import { useToast } from "./toast";
 
@@ -18,8 +18,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Cart>({ items: [] });
   const [isLoading, setIsLoading] = useState(false);
   const { show } = useToast();
+  const cartRef = useRef<Cart>({ items: [] });
+  useEffect(() => { cartRef.current = cart; }, [cart]);
 
-  // Удаляем старую логику localStorage - теперь используем только cookie-first подход
+  // Удаляем localStorage - используем только cookie-first подход
   // useEffect(() => { setCart(readCart()); }, []);
   // useEffect(() => { writeCart(cart); }, [cart]);
   
@@ -28,23 +30,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     try {
       const response = await cartClient.getCart();
       if (response.data) {
-        // Преобразуем серверную корзину в локальную
-        setCart({
-          items: response.data.items.map(i => ({
-            productId: i.offer_id,
-            title: i.title || `Товар ${i.offer_id}`,
-            qty: i.qty,
-            price: i.price
-          })),
-          total: response.data.total
-        });
+        // Преобразуем серверную корзину и считаем total локально (избегаем расхождений)
+        const mapped = response.data.items.map(i => ({
+          productId: i.offer_id,
+          title: i.title || `Товар ${i.offer_id}`,
+          qty: i.qty,
+          price: i.price
+        }));
+        setCart(recalc({ items: mapped }));
       }
     } catch (e) {
       console.error('Failed to load cart from server:', e);
     }
   }, []);
 
-  useEffect(() => { 
+  // Всегда загружаем корзину при инициализации (HttpOnly cookie недоступно из JS)
+  useEffect(() => {
     loadCartFromServer();
   }, [loadCartFromServer]);
 
@@ -54,63 +55,78 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     add: async ({ productId, title, qty = 1, price }) => {
       setIsLoading(true);
 
+      // будем держать offerId и снапшот для отката
+      let offerId = productId;
+      let prevCart: Cart | null = null;
+      let prevQty = 0;
+
       try {
-        // Сначала попробуем загрузить offers для product_id
-        // Если productId - это offer_id, то offers будет пустым
-        let offerId = productId;
-        
-        // Загружаем offers только на клиенте через fetch
+        // 0) Не генерируем cart_id на фронте — Core создаёт корзину сам
+
+        // 1) Сначала разрешаем offerId и price (до оптимистичного апдейта)
         if (typeof window !== 'undefined') {
           try {
             const res = await fetch(`/api/catalog/offers?product_id=${encodeURIComponent(productId)}`);
             if (res.ok) {
               const offers = await res.json();
               if (Array.isArray(offers) && offers.length > 0) {
-                // Если нашли offers, используем первый
                 offerId = offers[0].id || offers[0].sku || productId;
-                // Используем цену из offer, если не передана явно
-                if (price === undefined && offers[0].price?.amount) {
+                if (price === undefined && offers[0].price?.amount != null) {
                   price = offers[0].price.amount;
                 }
               }
             }
           } catch (e) {
-            // Если не удалось загрузить offers, считаем что productId - это уже offer_id
             console.warn('Failed to load offers for product:', productId, e);
           }
         }
 
-        // Оптимистичное обновление UI (используем offerId для ключа)
-        setCart((c) => addToCart(c, { productId: offerId, title, qty, price }));
+        // 2) Снимем актуальный снапшот до оптимизма (через ref, т.к. setState асинхронный)
+        prevCart = cartRef.current;
+        prevQty = prevCart.items.find(i => i.productId === offerId)?.qty || 0;
 
-        const currentQty = cart.items.find(i => i.productId === offerId)?.qty || 0;
-        const response = await cartClient.addItem({ 
-          offer_id: offerId, 
-          title, 
-          qty: currentQty + qty, 
-          price 
+        // 3) Оптимистичный апдейт по offerId с итоговым qty
+        setCart((c) => {
+          const currentQty = (c.items.find(i => i.productId === offerId)?.qty || 0);
+          const nextQty = currentQty + qty;
+          return setQty(addToCart({ items: c.items.filter(i=>i.productId!==offerId) }, { productId: offerId, title, qty: nextQty, price }), offerId, nextQty);
         });
 
-        if (!response.data) {
-          throw new Error(response.error || 'Failed to add item to cart');
+        // 4) Серверный вызов — qty как ИТОГОВОЕ количество (по контракту Core idempotent by offer_id)
+        const body: any = { offer_id: offerId, qty: prevQty + qty };
+        if (price != null) body.price = price;        // не отправляем undefined
+        if (title) body.title = title;
+
+        const response = await cartClient.addItem(body);
+
+        if (response.error) {
+          throw new Error(response.error);
         }
-        
-        // Перезагружаем корзину с сервера после успешного добавления
+        if (!response.data) {
+          // многие API возвращают пустой body на успех — не считаем это ошибкой
+          // просто синхронизируем состояние с сервером
+        }
+
         await loadCartFromServer();
-        
         show({ type: 'success', text: 'Добавлено в корзину' });
       } catch (e) {
         console.error('Failed to add item to cart:', e);
         show({ type: 'error', text: 'Ошибка при добавлении в корзину' });
-        // Откатываем изменения при ошибке
-        setCart((c) => {
-          const item = c.items.find(i => i.productId === productId);
-          if (item && item.qty > qty) {
-            return setQty(c, productId, item.qty - qty);
-          } else {
-            return removeFromCart(c, productId);
-          }
-        });
+
+        // 5) Чистый откат: возвращаем весь предыдущий снапшот,
+        // чтобы не ловить расхождения offerId/productId
+        if (prevCart) {
+          setCart(prevCart);
+        } else {
+          // на всякий — откат только по offerId
+          setCart((c) => {
+            const item = c.items.find(i => i.productId === offerId);
+            if (item && item.qty > qty) {
+              return setQty(c, offerId, item.qty - qty);
+            }
+            return removeFromCart(c, offerId);
+          });
+        }
       } finally {
         setIsLoading(false);
       }
@@ -124,6 +140,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
 
       try {
+        // Используем productId как offerId для удаления
         const response = await cartClient.removeItem(productId);
         if (!response.error) {
           show({ type: 'success', text: 'Товар удален из корзины' });

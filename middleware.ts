@@ -18,6 +18,7 @@ export async function middleware(request: NextRequest) {
     '/',
     '/catalog',
     '/product',
+    '/cart',
     '/account',
     '/api/auth',
     '/api/catalog',
@@ -32,6 +33,7 @@ export async function middleware(request: NextRequest) {
     if (route === '/') return pathname === '/'
     if (route === '/catalog') return pathname.startsWith('/catalog')
     if (route === '/product') return pathname.startsWith('/product')
+    if (route === '/cart') return pathname.startsWith('/cart')
     if (route === '/account') return pathname.startsWith('/account')
     if (route === '/api/auth') return pathname.startsWith('/api/auth')
     if (route === '/api/catalog') return pathname.startsWith('/api/catalog')

@@ -38,6 +38,16 @@ export class CartClient {
     this.fallbackCartId = fallbackCartId;
   }
 
+  private async parseJsonSafe<T>(response: Response): Promise<T | undefined> {
+    try {
+      const text = await response.text();
+      if (!text) return undefined;
+      return JSON.parse(text) as T;
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
    * Устанавливает cart_id для fallback режима
    */
@@ -63,7 +73,7 @@ export class CartClient {
         },
       });
 
-      const data = response.ok ? await response.json() : null;
+      const data = response.ok ? await this.parseJsonSafe<ServerCart>(response) : undefined;
       
       return {
         data,
@@ -98,7 +108,7 @@ export class CartClient {
         body: JSON.stringify(item),
       });
 
-      const data = response.ok ? await response.json() : null;
+      const data = response.ok ? await this.parseJsonSafe<ServerCart>(response) : undefined;
       
       return {
         data,
@@ -165,7 +175,7 @@ export class CartClient {
         body: JSON.stringify({ qty }),
       });
 
-      const data = response.ok ? await response.json() : null;
+      const data = response.ok ? await this.parseJsonSafe<ServerCart>(response) : undefined;
       
       return {
         data,
@@ -201,7 +211,7 @@ export class CartClient {
         body: JSON.stringify({ code }),
       });
 
-      const data = response.ok ? await response.json() : null;
+      const data = response.ok ? await this.parseJsonSafe<{ code: string; discount: number }>(response) : undefined;
       
       return {
         data,

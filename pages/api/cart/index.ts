@@ -1,14 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 /**
- * Cart Items API proxy to Core with cookie-first approach
- * POST /api/cart/items - добавить или обновить позицию в корзине
+ * Cart API proxy to Core with cookie-first approach
+ * GET /api/cart - получить текущую корзину
+ * POST /api/cart - заменить всю корзину
  * 
  * Поддерживает:
  * - Cookie-first подход (HttpOnly cookies для cart_id)
  * - Fallback на cart_id query параметр
  * - ETag в ответах
- * - If-Match через тело запроса (if_match)
+ * - If-Match для оптимистичной блокировки
  * - Idempotency-Key для POST
  * - Обработку ошибок 401/403/409/422
  */
@@ -16,29 +17,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   res.setHeader('Cache-Control', 'no-store');
   
   const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
-  const upstreamUrl = base.replace(/\/$/, '') + '/cart/items';
+  const upstreamUrl = base.replace(/\/$/, '') + '/cart';
 
   if (!base) {
     return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
-  // Только POST поддерживается на этом endpoint
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).end('Method Not Allowed');
-  }
-
   try {
     const url = new URL(upstreamUrl);
     
-    // Cookie-first подход: приоритет HttpOnly cookie, fallback на query параметр
-    const cartIdFromCookie = req.cookies.cart_id;
-    const cartIdFromQuery = String(req.query.cart_id || '');
-    
-    const cartId = cartIdFromCookie || cartIdFromQuery;
-    
-    if (cartId) {
-      url.searchParams.set('cart_id', cartId);
+    // Для GET: cookie-first подход, fallback на cart_id query параметр
+    if (req.method === 'GET') {
+      // Приоритет: HttpOnly cookie, затем query параметр
+      const cartIdFromCookie = req.cookies.cart_id;
+      const cartIdFromQuery = String(req.query.cart_id || '');
+      
+      const cartId = cartIdFromCookie || cartIdFromQuery;
+      
+      // Если cart_id есть, передаём его в query параметрах
+      if (cartId) {
+        url.searchParams.set('cart_id', cartId);
+      }
+      // Если cart_id нет, бэкенд создаст новую корзину автоматически
     }
 
     // Подготовка заголовков для проксирования
@@ -47,9 +47,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'accept': 'application/json',
     };
 
-    // Проксируем Idempotency-Key
-    if (req.headers['idempotency-key']) {
+    // Проксируем Idempotency-Key для POST
+    if (req.method === 'POST' && req.headers['idempotency-key']) {
       headers['Idempotency-Key'] = String(req.headers['idempotency-key']);
+    }
+
+    // Проксируем If-Match для оптимистичной блокировки
+    if (req.headers['if-match']) {
+      headers['If-Match'] = String(req.headers['if-match']);
     }
 
     // Проксируем Authorization если есть
@@ -57,11 +62,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers['Authorization'] = String(req.headers.authorization);
     }
 
-    // If-Match передается в теле запроса согласно OAS
     const upstream = await fetch(url.toString(), {
-      method: 'POST',
+      method: req.method,
       headers,
-      body: JSON.stringify(req.body ?? {}),
+      body: req.method === 'POST' ? JSON.stringify(req.body ?? {}) : undefined,
     });
 
     // Проксируем ETag обратно клиенту
@@ -87,7 +91,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     }
 
-    // Обрабатываем специфичные ошибки
+    // Обрабатываем специфичные ошибки согласно acceptance criteria
     if (status === 401 || status === 403 || status === 409 || status === 422) {
       try {
         return res.status(status).json(JSON.parse(text));
@@ -103,7 +107,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(status).send(text);
     }
   } catch (e) {
-    console.error('Cart items API proxy error:', e);
+    console.error('Cart API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
 }
