@@ -17,10 +17,10 @@ acceptance:
   - Для гостя рядом с полем email показывать короткую ссылку «Войти» (passwordless)
   - Обработка ошибок и подсветка полей
 checklist:
-  - [ ] Next.js API route POST /api/checkout -> ядро
-  - [ ] Клиентская форма + валидация
-  - [ ] Переход на страницу статуса заказа
-status: backlog
+  - [x] Next.js API route POST /api/checkout -> ядро
+  - [x] Клиентская форма + валидация
+  - [x] Переход на страницу статуса заказа
+status: done
 ---
 
 

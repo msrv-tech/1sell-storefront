@@ -15,10 +15,10 @@ acceptance:
   - Обновление заказа в UI при webhook/поллинге
   - E2E сценарий оформления и оплаты
 checklist:
-  - [ ] API routes для оплаты
-  - [ ] Страницы статуса заказа
-  - [ ] E2E happy-path
-status: backlog
+  - [x] API routes для оплаты
+  - [x] Страницы статуса заказа
+  - [x] E2E happy-path
+status: done
 ---
 
 

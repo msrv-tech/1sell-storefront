@@ -93,8 +93,9 @@ export default function CheckoutPage() {
       };
       const order = await createOrder(orderPayload);
       setResult(order);
-      // Очистка корзины и надёжный редирект на экран подтверждения
-      const target = `/order-placed?id=${encodeURIComponent((order as any)?.id || '')}&email=${encodeURIComponent(email)}`;
+      // Очистка корзины и редирект на страницу статуса заказа
+      const oid = (order as any)?.id || orderPayload.id;
+      const target = `/order-status?id=${encodeURIComponent(oid)}`;
       clear();
       try {
         await router.push(target);

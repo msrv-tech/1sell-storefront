@@ -15,10 +15,10 @@ acceptance:
   - Альтернатива: «Войдёте позже» + выдача гостевой ссылки для трекинга
   - Повторная покупка: подсказка passwordless входа (маг‑ссылка/OTP/passkey)
 checklist:
-  - [ ] UI CTA на экране успеха
-  - [ ] Генерация/обработка signed-link через BFF
-  - [ ] Passwordless подсказки
-status: backlog
+  - [x] UI CTA на экране успеха
+  - [x] Генерация/обработка signed-link через BFF
+  - [x] Passwordless подсказки
+status: done
 ---
 
 
