@@ -6,6 +6,10 @@ module.exports = {
   },
   testMatch: ['**/__tests__/**/*.spec.ts'],
   moduleFileExtensions: ['ts', 'tsx', 'js', 'json'],
+  moduleNameMapper: {
+    '^@sentry/nextjs$': '<rootDir>/__mocks__/@sentry/nextjs.ts',
+    '^node-mocks-http$': '<rootDir>/__mocks__/node-mocks-http.ts',
+  },
 };
 
 

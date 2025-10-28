@@ -1,4 +1,4 @@
-import { createMocks, RequestMethod } from 'node-mocks-http';
+import { createMocks, RequestMethod } from '../../__mocks__/node-mocks-http';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import cartItemsHandler from '../../pages/api/cart/items';
 import cartItemByIdHandler from '../../pages/api/cart/items/[offer_id]';
@@ -42,12 +42,12 @@ describe('/api/cart/items', () => {
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
-            'Idempotency-Key': 'item-key-456',
+            'X-Idempotency-Key': 'item-key-456',
           }),
         })
       );
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getHeaders()['etag']).toBe('"etag-new"');
+      expect(res.statusCode).toBe(200);
+      expect((res as any)._getHeaders()['etag']).toBe('"etag-new"');
     });
 
     it('обрабатывает ошибку 409 (conflict)', async () => {
@@ -65,7 +65,7 @@ describe('/api/cart/items', () => {
 
       await cartItemsHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(409);
+      expect(res.statusCode).toBe(409);
     });
 
     it('возвращает 405 для GET/DELETE', async () => {
@@ -75,8 +75,8 @@ describe('/api/cart/items', () => {
 
       await cartItemsHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(405);
-      expect(res._getHeaders()['allow']).toBe('POST');
+      expect(res.statusCode).toBe(405);
+      expect((res as any)._getHeaders()['allow']).toBe('POST');
     });
   });
 
@@ -102,8 +102,8 @@ describe('/api/cart/items', () => {
           method: 'PATCH',
         })
       );
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getHeaders()['etag']).toBe('"etag-updated"');
+      expect(res.statusCode).toBe(200);
+      expect((res as any)._getHeaders()['etag']).toBe('"etag-updated"');
     });
 
     it('обрабатывает ошибку 422 (validation)', async () => {
@@ -121,7 +121,7 @@ describe('/api/cart/items', () => {
 
       await cartItemByIdHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(422);
+      expect(res.statusCode).toBe(422);
     });
   });
 
@@ -146,8 +146,8 @@ describe('/api/cart/items', () => {
           method: 'DELETE',
         })
       );
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getHeaders()['etag']).toBe('"etag-after-delete"');
+      expect(res.statusCode).toBe(200);
+      expect((res as any)._getHeaders()['etag']).toBe('"etag-after-delete"');
     });
 
     it('обрабатывает ошибку 401 (unauthorized)', async () => {
@@ -164,7 +164,7 @@ describe('/api/cart/items', () => {
 
       await cartItemByIdHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(401);
+      expect(res.statusCode).toBe(401);
     });
   });
 
@@ -182,8 +182,8 @@ describe('/api/cart/items', () => {
 
       await cartItemsHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(201);
-      expect(res._getHeaders()['etag']).toBeTruthy();
+      expect(res.statusCode).toBe(201);
+      expect((res as any)._getHeaders()['etag']).toBeTruthy();
     });
 
     it('PATCH /api/cart/items/{offer_id} работает без CORE_API', async () => {
@@ -195,8 +195,8 @@ describe('/api/cart/items', () => {
 
       await cartItemByIdHandler(req, res);
 
-      expect(res._getStatusCode()).toBe(200);
-      expect(res._getHeaders()['etag']).toBeTruthy();
+      expect(res.statusCode).toBe(200);
+      expect((res as any)._getHeaders()['etag']).toBeTruthy();
     });
   });
 });

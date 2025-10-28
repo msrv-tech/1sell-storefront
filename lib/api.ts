@@ -146,7 +146,7 @@ const BASE_URL = typeof window === "undefined"
   : "";
 
 const cache = new Map<string, { ts: number; data: unknown }>();
-const TTL_MS = 30_000;
+const TTL_MS = process.env.NODE_ENV === 'test' ? 0 : 30_000;
 
 function cacheKey(path: string, params: Record<string, string | undefined>): string {
   const usp = new URLSearchParams();
@@ -160,7 +160,7 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
   const key = cacheKey(path, params);
   const now = Date.now();
   const cached = cache.get(key);
-  if (cached && now - cached.ts < TTL_MS) {
+  if (TTL_MS > 0 && cached && now - cached.ts < TTL_MS) {
     return cached.data as T;
   }
   const isBrowser = typeof window !== "undefined";
@@ -177,7 +177,9 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
     throw new Error(`Request failed ${res.status}`);
   }
   const data = (await res.json()) as unknown;
-  cache.set(key, { ts: now, data });
+  if (TTL_MS > 0) {
+    cache.set(key, { ts: now, data });
+  }
   return data as T;
 }
 

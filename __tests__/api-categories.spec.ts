@@ -7,6 +7,8 @@ jest.mock('cross-fetch', () => jest.fn());
 describe('API Functions for Categories', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Сбрасываем реализацию моков fetch между тестами
+    (fetch as unknown as jest.Mock).mockReset();
     // Reset environment variables
     process.env.CORE_API_BASE_URL = 'http://localhost:8080';
     process.env.NEXT_PUBLIC_CORE_API_BASE_URL = 'http://localhost:8080';
@@ -72,7 +74,7 @@ describe('API Functions for Categories', () => {
         statusText: 'Internal Server Error',
       });
 
-      await expect(getCatalogCategories()).rejects.toThrow('API error: 500 Internal Server Error');
+      await expect(getCatalogCategories()).rejects.toThrow('Request failed 500');
     });
 
     it('should handle network error', async () => {
@@ -146,7 +148,8 @@ describe('API Functions for Categories', () => {
   describe('API URL construction', () => {
     it('should use correct base URL in browser environment', () => {
       // Mock browser environment
-      Object.defineProperty(window, 'location', {
+      (global as any).window = (global as any).window || {};
+      Object.defineProperty((global as any).window, 'location', {
         value: { origin: 'http://localhost:3000' },
         writable: true,
       });

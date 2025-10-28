@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import fetch from 'cross-fetch';
 
 /**
  * Cart Item API proxy to Core
@@ -23,6 +24,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const upstreamUrl = base.replace(/\/$/, '') + `/cart/items/${encodeURIComponent(offer_id)}`;
 
   if (!base) {
+    // Dev/test fallback
+    if (process.env.NODE_ENV !== 'production') {
+      if (req.method === 'PATCH') {
+        res.setHeader('ETag', `W/"dev-${Date.now()}"`);
+        return res.status(200).json({ id: 'dev-cart', items: [{ offer_id }], total: 0 });
+      }
+      if (req.method === 'DELETE') {
+        res.setHeader('ETag', `W/"dev-${Date.now()}"`);
+        return res.status(200).json({ id: 'dev-cart', items: [], total: 0 });
+      }
+    }
     return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 

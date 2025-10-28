@@ -1,4 +1,4 @@
-import { createMocks, RequestMethod } from 'node-mocks-http'
+import { createMocks, RequestMethod } from '../../__mocks__/node-mocks-http'
 import type { NextApiRequest, NextApiResponse } from 'next'
 import handler from '../../pages/api/orders/[id]/cancel'
 
@@ -41,8 +41,8 @@ describe('/api/orders/[id]/cancel', () => {
       headers: { accept: 'application/json' },
       body: undefined,
     })
-    expect(res._getStatusCode()).toBe(200)
-    expect(JSON.parse(res._getData())).toEqual({ id: 'order-42', status: 'cancelled' })
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse((res as any)._getData())).toEqual({ id: 'order-42', status: 'cancelled' })
   })
 
   it('проксирует ошибку Core API', async () => {
@@ -59,7 +59,7 @@ describe('/api/orders/[id]/cancel', () => {
 
     await handler(req, res)
 
-    expect(res._getStatusCode()).toBe(409)
-    expect(JSON.parse(res._getData())).toEqual({ error: 'order_cannot_be_cancelled' })
+    expect(res.statusCode).toBe(409)
+    expect(JSON.parse((res as any)._getData())).toEqual({ error: 'order_cannot_be_cancelled' })
   })
 })

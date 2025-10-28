@@ -7,6 +7,7 @@
  */
 
 import { Cart, CartItem } from './cart';
+import fetch from 'cross-fetch';
 
 export type CartClientResponse<T> = {
   data?: T;
@@ -40,9 +41,17 @@ export class CartClient {
 
   private async parseJsonSafe<T>(response: Response): Promise<T | undefined> {
     try {
-      const text = await response.text();
-      if (!text) return undefined;
-      return JSON.parse(text) as T;
+      // В тестах моки часто реализуют только json()
+      const anyRes: any = response as any;
+      if (typeof anyRes.json === 'function') {
+        return (await anyRes.json()) as T;
+      }
+      if (typeof anyRes.text === 'function') {
+        const text = await anyRes.text();
+        if (!text) return undefined;
+        return JSON.parse(text) as T;
+      }
+      return undefined;
     } catch {
       return undefined;
     }

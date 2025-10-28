@@ -1,4 +1,4 @@
-import { createMocks, RequestMethod } from 'node-mocks-http';
+import { createMocks, RequestMethod } from '../../__mocks__/node-mocks-http';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import cartHandler from '../../pages/api/cart';
 import fetch from 'cross-fetch';
@@ -31,25 +31,31 @@ describe('/api/cart', () => {
 
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(200);
-    expect(res._getHeaders()['etag']).toBe('"abc123"');
-    expect(JSON.parse(res._getData())).toEqual({
+    expect(res.statusCode).toBe(200);
+    expect((res as any)._getHeaders()['etag']).toBe('"abc123"');
+    expect(JSON.parse((res as any)._getData())).toEqual({
       id: 'test-cart-123',
       items: [],
       total: 0,
     });
   });
 
-  it('GET - возвращает 400 если нет cart_id', async () => {
+  it('GET - работает без cart_id, сервер сам определяет корзину', async () => {
     const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
       method: 'GET' as RequestMethod,
       query: {},
     });
 
+    mockFetch.mockResolvedValue({
+      status: 200,
+      headers: new Map([['etag', '"abc123"']]),
+      text: async () => JSON.stringify({ id: 'srv-cart', items: [], total: 0 }),
+    } as any);
+
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(400);
-    expect(JSON.parse(res._getData())).toEqual({ error: 'cart_id required' });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse((res as any)._getData())).toEqual({ id: 'srv-cart', items: [], total: 0 });
   });
 
   it('POST - проксирует Idempotency-Key', async () => {
@@ -78,7 +84,7 @@ describe('/api/cart', () => {
         }),
       })
     );
-    expect(res._getStatusCode()).toBe(201);
+    expect(res.statusCode).toBe(201);
   });
 
   it('обрабатывает ошибку 409 (conflict)', async () => {
@@ -95,8 +101,8 @@ describe('/api/cart', () => {
 
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(409);
-    expect(JSON.parse(res._getData())).toEqual({
+    expect(res.statusCode).toBe(409);
+    expect(JSON.parse((res as any)._getData())).toEqual({
       error: 'conflict',
       message: 'ETag mismatch',
     });
@@ -116,18 +122,19 @@ describe('/api/cart', () => {
 
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(422);
+    expect(res.statusCode).toBe(422);
   });
 
   it('возвращает 405 для неподдерживаемых методов', async () => {
     const { req, res } = createMocks<NextApiRequest, NextApiResponse>({
       method: 'DELETE' as RequestMethod,
+      query: { cart_id: 'test-cart-123' },
     });
 
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(405);
-    expect(res._getHeaders()['allow']).toBe('GET, POST');
+    expect(res.statusCode).toBe(405);
+    expect((res as any)._getHeaders()['allow']).toBe('GET, POST');
   });
 
   it('dev fallback работает без CORE_API_BASE_URL', async () => {
@@ -140,9 +147,9 @@ describe('/api/cart', () => {
 
     await cartHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(200);
-    expect(res._getHeaders()['etag']).toBeTruthy();
-    expect(JSON.parse(res._getData())).toEqual({
+    expect(res.statusCode).toBe(200);
+    expect((res as any)._getHeaders()['etag']).toBeTruthy();
+    expect(JSON.parse((res as any)._getData())).toEqual({
       id: 'dev-cart',
       items: [],
       total: 0,

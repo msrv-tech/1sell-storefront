@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { createMocks } from "node-mocks-http";
+import { createMocks } from "../../__mocks__/node-mocks-http";
 import type { Mock } from "jest-mock";
 
 jest.mock("@sentry/nextjs", () => ({

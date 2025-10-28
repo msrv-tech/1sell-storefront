@@ -36,7 +36,7 @@ describe('middleware аутентификации', () => {
 
   function createRequest(path: string, token?: string) {
     const url = `https://example.com${path}`
-    const init: RequestInit = {}
+    const init: any = {}
     if (token) {
       init.headers = {
         cookie: `${SESSION_COOKIE_NAME}=${token}`
@@ -61,8 +61,9 @@ describe('middleware аутентификации', () => {
 
     const response = await middleware(request)
 
-    expect(response.headers.get('location')).toBe('https://example.com/account?redirect=/orders')
-    expect(response.cookies.get(SESSION_COOKIE_NAME)).toBeUndefined()
+    expect(response.headers.get('location')).toBe('https://example.com/account?redirect=%2Forders')
+    const cleared = response.cookies.get(SESSION_COOKIE_NAME)
+    expect(cleared?.value).toBe('')
   })
 
   it('редиректит при отсутствии токена на защищенном маршруте', async () => {
@@ -70,6 +71,6 @@ describe('middleware аутентификации', () => {
 
     const response = await middleware(request)
 
-    expect(response.headers.get('location')).toBe('https://example.com/account?redirect=/orders')
+    expect(response.headers.get('location')).toBe('https://example.com/account?redirect=%2Forders')
   })
 })

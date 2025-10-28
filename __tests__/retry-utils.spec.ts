@@ -11,11 +11,11 @@ describe('withRetry', () => {
   it('повторяет попытку при сетевой ошибке и завершается успешно', async () => {
     const networkError = new TypeError('Failed to fetch');
     const fn = jest
-      .fn<() => Promise<string>>()
+      .fn()
       .mockRejectedValueOnce(networkError)
       .mockResolvedValueOnce('ok');
 
-    await expect(withRetry(fn, { maxRetries: 2, baseDelay: 0, maxDelay: 0 })).resolves.toBe('ok');
+    await expect(withRetry(fn as unknown as () => Promise<string>, { maxRetries: 2, baseDelay: 0, maxDelay: 0 })).resolves.toBe('ok');
     expect(fn).toHaveBeenCalledTimes(2);
   });
 

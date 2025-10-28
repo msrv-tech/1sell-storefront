@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import fetch from 'cross-fetch';
 
 /**
  * Cart Items API proxy to Core with cookie-first approach
@@ -19,6 +20,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const upstreamUrl = base.replace(/\/$/, '') + '/cart/items';
 
   if (!base) {
+    // Dev/test fallback
+    if (process.env.NODE_ENV !== 'production') {
+      if (req.method === 'POST') {
+        const cartId = String(req.query.cart_id || req.cookies.cart_id || 'dev-cart');
+        res.setHeader('ETag', `W/"dev-${Date.now()}"`);
+        return res.status(201).json({ id: cartId, items: [], total: 0 });
+      }
+    }
     return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 

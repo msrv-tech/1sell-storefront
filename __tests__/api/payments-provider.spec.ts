@@ -1,4 +1,4 @@
-import { createMocks, RequestMethod } from 'node-mocks-http';
+import { createMocks, RequestMethod } from '../../__mocks__/node-mocks-http';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import providerCreateHandler from '../../pages/api/payments/provider/create';
 import providerConfirmHandler from '../../pages/api/payments/provider/confirm';
@@ -45,8 +45,8 @@ describe('API /api/payments/provider', () => {
         body: JSON.stringify({ amount: 1990, return_url: 'https://site.local/checkout' }),
       })
     );
-    expect(res._getStatusCode()).toBe(200);
-    expect(JSON.parse(res._getData())).toEqual({ token: 'pt-123', status: 'requires_action', redirect_url: 'https://pay.local/redirect' });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse((res as any)._getData())).toEqual({ token: 'pt-123', status: 'requires_action', redirect_url: 'https://pay.local/redirect' });
   });
 
   it('create валидирует amount и return_url', async () => {
@@ -57,8 +57,8 @@ describe('API /api/payments/provider', () => {
 
     await providerCreateHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(400);
-    expect(JSON.parse(res._getData())).toMatchObject({ error: 'invalid_amount' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse((res as any)._getData())).toMatchObject({ error: 'invalid_amount' });
   });
 
   it('create возвращает 400 если нет return_url', async () => {
@@ -69,8 +69,8 @@ describe('API /api/payments/provider', () => {
 
     await providerCreateHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(400);
-    expect(JSON.parse(res._getData())).toMatchObject({ error: 'invalid_return_url' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse((res as any)._getData())).toMatchObject({ error: 'invalid_return_url' });
   });
 
   it('confirm возвращает 202 для requires_action', async () => {
@@ -95,8 +95,8 @@ describe('API /api/payments/provider', () => {
         body: JSON.stringify({ token: 'pt-123' }),
       })
     );
-    expect(res._getStatusCode()).toBe(202);
-    expect(JSON.parse(res._getData())).toMatchObject({ status: 'requires_action' });
+    expect(res.statusCode).toBe(202);
+    expect(JSON.parse((res as any)._getData())).toMatchObject({ status: 'requires_action' });
   });
 
   it('confirm возвращает 400 если не передан token', async () => {
@@ -107,8 +107,8 @@ describe('API /api/payments/provider', () => {
 
     await providerConfirmHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(400);
-    expect(JSON.parse(res._getData())).toMatchObject({ error: 'token_required' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse((res as any)._getData())).toMatchObject({ error: 'token_required' });
   });
 
   it('confirm возвращает 400 для неуспешного статуса', async () => {
@@ -126,8 +126,8 @@ describe('API /api/payments/provider', () => {
 
     await providerConfirmHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(400);
-    expect(JSON.parse(res._getData())).toMatchObject({ status: 'failed', error: 'payment_failed', error_message: 'card_declined' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse((res as any)._getData())).toMatchObject({ status: 'failed', error: 'payment_failed', error_message: 'card_declined' });
   });
 
   it('confirm пробрасывает ошибки провайдера', async () => {
@@ -145,7 +145,7 @@ describe('API /api/payments/provider', () => {
 
     await providerConfirmHandler(req, res);
 
-    expect(res._getStatusCode()).toBe(500);
-    expect(JSON.parse(res._getData())).toEqual({ error: 'upstream_error' });
+    expect(res.statusCode).toBe(500);
+    expect(JSON.parse((res as any)._getData())).toEqual({ error: 'upstream_error' });
   });
 });

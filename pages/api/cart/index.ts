@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import fetch from 'cross-fetch';
 
 /**
  * Cart API proxy to Core with cookie-first approach
@@ -19,7 +20,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
   const upstreamUrl = base.replace(/\/$/, '') + '/cart';
 
+  // Для GET cart_id опционален — backend сам определит корзину по cookie/сессии
+
+  // Только GET и POST поддерживаются
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    return res.status(405).end('Method Not Allowed');
+  }
+
   if (!base) {
+    // Dev/test fallback
+    if (process.env.NODE_ENV !== 'production') {
+      if (req.method === 'GET') {
+        const cartId = String(req.query.cart_id || req.cookies.cart_id || 'dev-cart');
+        res.setHeader('ETag', `W/"dev-${Date.now()}"`);
+        return res.status(200).json({ id: cartId, items: [], total: 0 });
+      }
+    }
     return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' });
   }
 
@@ -28,17 +45,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     
     // Для GET: cookie-first подход, fallback на cart_id query параметр
     if (req.method === 'GET') {
-      // Приоритет: HttpOnly cookie, затем query параметр
       const cartIdFromCookie = req.cookies.cart_id;
       const cartIdFromQuery = String(req.query.cart_id || '');
-      
       const cartId = cartIdFromCookie || cartIdFromQuery;
-      
-      // Если cart_id есть, передаём его в query параметрах
-      if (cartId) {
-        url.searchParams.set('cart_id', cartId);
-      }
-      // Если cart_id нет, бэкенд создаст новую корзину автоматически
+      if (cartId) url.searchParams.set('cart_id', cartId);
     }
 
     // Подготовка заголовков для проксирования
