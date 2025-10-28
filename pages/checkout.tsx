@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
-import { getSession } from "../lib/session";
+import { getSession, setSession } from "../lib/session";
 import Header from "../components/Header";
 
 export default function CheckoutPage() {
@@ -28,6 +28,9 @@ export default function CheckoutPage() {
   const [zip, setZip] = useState("");
   const [country, setCountry] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
   const hasItems = cart.items.length > 0;
   const itemsJsonNonEmpty = useMemo(() => {
     try {
@@ -39,7 +42,15 @@ export default function CheckoutPage() {
 
   // Auth note: если нет сессии, не редиректим, но показываем подсказку
   const [loggedIn, setLoggedIn] = useState<boolean>(false);
-  useEffect(() => { try { setLoggedIn(!!getSession()); } catch { setLoggedIn(false); } }, []);
+  useEffect(() => {
+    try {
+      const s = getSession();
+      setLoggedIn(!!s);
+      if (s?.email) setEmail(s.email);
+    } catch {
+      setLoggedIn(false);
+    }
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +125,31 @@ export default function CheckoutPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function sendOtp(e: React.MouseEvent) {
+    e.preventDefault();
+    setAuthMsg(null); setError(null); setLoading(true);
+    try {
+      const res = await fetch('/api/auth/otp/send', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ email }) });
+      const j = await res.json().catch(()=>({}));
+      if (!res.ok) throw new Error(j?.error || 'Не удалось отправить код');
+      setOtpSent(true); setAuthMsg('Код отправлен на почту');
+    } catch (err: any) { setError(String(err?.message || err)); }
+    finally { setLoading(false); }
+  }
+
+  async function verifyOtp(e: React.MouseEvent) {
+    e.preventDefault();
+    setAuthMsg(null); setError(null); setLoading(true);
+    try {
+      const res = await fetch('/api/auth/otp/verify', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ email, otp }) });
+      const j = await res.json().catch(()=>({}));
+      if (!res.ok) throw new Error(j?.error || 'Неверный код');
+      setSession({ email, token: j?.token });
+      setLoggedIn(true); setAuthMsg('Вход выполнен');
+    } catch (err: any) { setError(String(err?.message || err)); }
+    finally { setLoading(false); }
   }
 
   async function confirm(e: React.MouseEvent) {
@@ -244,7 +280,20 @@ export default function CheckoutPage() {
       <div style={{ maxWidth: 720, margin: "0 auto", padding: 16 }}>
         <h1>Чекаут</h1>
       {!loggedIn && (
-        <div style={{ marginBottom: 8, color: '#6b7280' }}>Вы не авторизованы. Можно оформить гостевой заказ; войдите для привязки к аккаунту.</div>
+        <div style={{ marginBottom: 12, padding: 12, border: '1px solid #e5e7eb', borderRadius: 8 }}>
+          <div style={{ marginBottom: 6, color: '#374151' }}>Гостевой заказ: можно войти по коду, чтобы привязать заказ к аккаунту.</div>
+          <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom: 6 }}>
+            <input placeholder="Email" value={email} onChange={(e)=>setEmail(e.target.value)} />
+            <button onClick={sendOtp} disabled={loading || !email}>Отправить код</button>
+          </div>
+          {otpSent && (
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+              <input placeholder="Код из письма" value={otp} onChange={(e)=>setOtp(e.target.value)} />
+              <button onClick={verifyOtp} disabled={loading || !otp}>Подтвердить</button>
+            </div>
+          )}
+          {authMsg && <div style={{ marginTop:6, color:'#2563eb' }}>{authMsg}</div>}
+        </div>
       )}
       <div style={{ marginBottom: 8, color: '#555' }}>
         Товаров: {cart.items.length}{cart.total != null ? `, сумма: ${cart.total}` : ''}
@@ -276,8 +325,10 @@ export default function CheckoutPage() {
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Email</label>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: 8, borderColor: (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? '#b00' : undefined }} />
-          {(submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && <div style={{ color: '#b00' }}>Некорректный email</div>}
+          <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={loggedIn}
+                 style={{ width: '100%', padding: 8, background: loggedIn ? '#f3f4f6' : undefined, color: loggedIn ? '#6b7280' : undefined, borderColor: (!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ? '#b00' : undefined }} />
+          {!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && <div style={{ color: '#b00' }}>Некорректный email</div>}
+          {loggedIn && <div style={{ color: '#6b7280', fontSize: 12, marginTop: 4 }}>Email взят из профиля. Изменить можно в аккаунте.</div>}
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Телефон</label>
