@@ -72,8 +72,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
   }
 
   const verifyOTP = async () => {
-    if (!otp || otp.length !== 6) {
-      show({ type: 'error', text: 'Введите 6-значный код' })
+    if (!otp || otp.length !== 4) {
+      show({ type: 'error', text: 'Введите 4-значный код' })
       return
     }
 
@@ -382,8 +382,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
           <input
             type="text"
             value={otp}
-            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            placeholder="000000"
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            placeholder="0000"
             style={{
               width: '100%',
               padding: '12px 16px',
@@ -464,17 +464,17 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
             ) : (
               <button
                 onClick={verifyOTP}
-                disabled={otp.length !== 6 || loading}
+                disabled={otp.length !== 4 || loading}
                 style={{
                   flex: 1,
                   padding: '12px 16px',
-                  backgroundColor: otp.length === 6 ? '#2563eb' : '#9ca3af',
+                  backgroundColor: otp.length === 4 ? '#2563eb' : '#9ca3af',
                   color: 'white',
                   border: 'none',
                   borderRadius: 8,
                   fontSize: 16,
                   fontWeight: 500,
-                  cursor: otp.length === 6 ? 'pointer' : 'not-allowed'
+                  cursor: otp.length === 4 ? 'pointer' : 'not-allowed'
                 }}
               >
                 {loading ? 'Проверка...' : 'Подтвердить'}

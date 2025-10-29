@@ -84,12 +84,12 @@ test.describe('Complete Authentication Flow', () => {
     
     // Получаем код из сообщения
     const otpMessage = await page.getByText(/Демо OTP код:/).textContent()
-    const otpCode = otpMessage?.match(/\d{6}/)?.[0]
+    const otpCode = otpMessage?.match(/\d{4}/)?.[0]
     
     expect(otpCode).toBeTruthy()
     
     // Вводим код
-    await page.fill('input[placeholder="000000"]', otpCode!)
+    await page.fill('input[placeholder="0000"]', otpCode!)
     
     // Подтверждаем
     await page.getByRole('button', { name: /Подтвердить/i }).click()
@@ -148,7 +148,7 @@ test.describe('Complete Authentication Flow', () => {
     await expect(page.getByText('OTP код отправлен на email')).toBeVisible()
     
     // Вводим неверный код
-    await page.fill('input[placeholder="000000"]', '123456')
+    await page.fill('input[placeholder="0000"]', '1234')
     
     // Подтверждаем
     await page.getByRole('button', { name: /Подтвердить/i }).click()
