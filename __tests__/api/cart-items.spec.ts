@@ -42,7 +42,7 @@ describe('/api/cart/items', () => {
         expect.objectContaining({
           method: 'POST',
           headers: expect.objectContaining({
-            'X-Idempotency-Key': 'item-key-456',
+            'Idempotency-Key': 'item-key-456',
           }),
         })
       );

@@ -84,8 +84,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader('ETag', etag);
     }
 
-    const text = await upstream.text();
-    const status = upstream.status;
+    let text = await upstream.text();
+    let status = upstream.status;
+
+    // Если корзина по cart_id отсутствует (404) — очищаем cookie и пробуем ещё раз без cart_id
+    if (status === 404 && (req.method === 'GET' || req.method === 'POST')) {
+      res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+      const retryUrl = new URL(upstreamUrl);
+      // без cart_id
+      const retryUpstream = await fetch(retryUrl.toString(), {
+        method: req.method,
+        headers,
+        body: req.method === 'POST' ? JSON.stringify(req.body ?? {}) : undefined,
+      });
+      text = await retryUpstream.text();
+      status = retryUpstream.status;
+    }
 
     // Обрабатываем cookie для cart_id при успешном ответе
     if (status === 200 || status === 201) {

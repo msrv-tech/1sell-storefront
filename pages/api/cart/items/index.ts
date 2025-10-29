@@ -56,10 +56,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'accept': 'application/json',
     };
 
-    // Проксируем X-Idempotency-Key (по OAS)
+    // Проксируем Idempotency-Key (по OAS)
     const idem = req.headers['x-idempotency-key'] || req.headers['idempotency-key'];
     if (idem) {
-      headers['X-Idempotency-Key'] = String(idem);
+      headers['Idempotency-Key'] = String(idem);
     }
 
     // Проксируем Authorization если есть
@@ -109,8 +109,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader('ETag', etag);
     }
 
-    const text = await upstream.text();
-    const status = upstream.status;
+    let text = await upstream.text();
+    let status = upstream.status;
+    // Если корзина по cart_id отсутствует — очищаем cookie и пробуем повторно без cart_id
+    if (status === 404) {
+      res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+      const retryUrl = new URL(upstreamUrl);
+      const retryUpstream = await fetch(retryUrl.toString(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+      });
+      text = await retryUpstream.text();
+      status = retryUpstream.status;
+    }
     console.log('cart/items upstream', { status, url: url.toString(), body: bodyObj });
 
     // Обрабатываем cookie для cart_id при успешном ответе

@@ -77,8 +77,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader('ETag', etag);
     }
 
-    const text = await upstream.text();
-    const status = upstream.status;
+    let text = await upstream.text();
+    let status = upstream.status;
+
+    // Если корзина по cart_id отсутствует — очищаем cookie (для PATCH/DELETE не создаём новую)
+    if (status === 404) {
+      res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
+    }
 
     // Обрабатываем специфичные ошибки
     if (status === 401 || status === 403 || status === 409 || status === 422) {
