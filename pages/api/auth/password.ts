@@ -12,6 +12,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const baseUrl = coreApiBase.endsWith('/') ? coreApiBase : coreApiBase + '/'
+  // Используем URL конструктор для правильного формирования пути
+  const buildAuthPath = (endpoint: string) => new URL(`auth/${endpoint}`, baseUrl).toString()
   
   try {
     switch (action) {
@@ -21,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // Проксируем запрос в Core API
-        const loginResponse = await fetch(`${coreApiBase}/api/auth/login`, {
+        const loginResponse = await fetch(buildAuthPath('login'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
@@ -47,7 +50,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // Проксируем запрос регистрации в Core API
-        const registerResponse = await fetch(`${coreApiBase}/api/auth/register`, {
+        const registerResponse = await fetch(buildAuthPath('register'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
@@ -65,7 +68,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       case 'check_email':
         // Проверяем существование email через Core API
-        const checkResponse = await fetch(`${coreApiBase}/api/auth/check-email`, {
+        const checkResponse = await fetch(buildAuthPath('check-email'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email })

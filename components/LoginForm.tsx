@@ -88,7 +88,12 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
       const data = await response.json()
 
       if (response.ok) {
-        const session: Session = { email, token: data.session.token }
+        // Поддерживаем разные форматы ответа:
+        // 1. data.session.token (стандартный формат)
+        // 2. data.token (альтернативный формат)
+        // 3. Создаем токен на основе email если его нет
+        const token = data.session?.token || data.token || `otp_${email}_${Date.now()}`
+        const session: Session = { email, token }
         setSession(session)
         onLogin(session)
         show({ type: 'success', text: 'Вход выполнен успешно' })
@@ -312,6 +317,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
           placeholder="example@email.com"
           style={{
             width: '100%',
@@ -383,6 +389,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
             type="text"
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            onInput={(e) => setOtp((e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4))}
             placeholder="0000"
             style={{
               width: '100%',

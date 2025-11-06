@@ -12,12 +12,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const baseUrl = coreApiBase.endsWith('/') ? coreApiBase : coreApiBase + '/'
+  // Используем URL конструктор для правильного формирования пути
+  // Согласно контракту: POST /auth/signup отправляет OTP (пароль опционален)
+  const upstreamUrl = new URL('auth/signup', baseUrl).toString()
 
   try {
-    // Проксируем запрос отправки OTP в Core API
-    const response = await fetch(`${coreApiBase}/api/auth/otp/send`, {
+    // Проксируем запрос отправки OTP в Core API через /auth/signup
+    // Пароль не требуется для OTP режима
+    const response = await fetch(upstreamUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
       body: JSON.stringify({ email })
     })
 

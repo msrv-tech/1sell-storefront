@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
@@ -8,10 +8,8 @@ import Header from "../components/Header";
 export default function CheckoutPage() {
   const router = useRouter();
   const { cart, clear } = useCart();
-  const [itemsJson, setItemsJson] = useState('[]');
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [itemsError, setItemsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [paymentIntent, setPaymentIntent] = useState<string | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
@@ -32,13 +30,7 @@ export default function CheckoutPage() {
   const [otp, setOtp] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const hasItems = cart.items.length > 0;
-  const itemsJsonNonEmpty = useMemo(() => {
-    try {
-      const arr = JSON.parse(itemsJson);
-      return Array.isArray(arr) && arr.length > 0;
-    } catch { return false }
-  }, [itemsJson]);
-  const canAct = hasItems || itemsJsonNonEmpty;
+  const canAct = hasItems;
 
   // Auth note: если нет сессии, не редиректим, но показываем подсказку
   const [loggedIn, setLoggedIn] = useState<boolean>(false);
@@ -56,17 +48,13 @@ export default function CheckoutPage() {
     e.preventDefault();
     setError(null);
     setResult(null);
-    let items: Array<Record<string, unknown>> = [];
-    try {
-      items = JSON.parse(itemsJson);
-      if (!Array.isArray(items) || items.length === 0) throw new Error("должен быть непустой массив");
-      const invalid = items.find((it: any) => !it || typeof it.qty !== 'number' || it.qty <= 0 || (!it.sku && !it.offer_id));
-      if (invalid) throw new Error("каждый элемент должен иметь sku/offer_id и положительный qty");
-      setItemsError(null);
-    } catch (err: any) {
-      setItemsError(`Ошибка формата: ${err.message}`);
+    
+    // Берем товары из корзины
+    if (cart.items.length === 0) {
+      setError("Корзина пуста. Добавьте товары в корзину для оформления заказа.");
       return;
     }
+    
     setSubmitted(true);
     const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
     const addressValid = !!(line1 && city && zip && country);
@@ -78,10 +66,11 @@ export default function CheckoutPage() {
     setLoading(true);
     try {
       // Приводим к контракту Core API: id/status/channel/total/items[{offer_id, qty, price}]
-      const itemsNormalized = (items as any[]).map((it) => ({
-        offer_id: (it.offer_id || it.sku || '').toString(),
-        qty: Number(it.qty) || 1,
-        price: Number((it as any).price) || 0,
+      // Берем товары из корзины
+      const itemsNormalized = cart.items.map((item) => ({
+        offer_id: item.productId,
+        qty: item.qty,
+        price: item.price || 0,
       }))
       const totalCalc = itemsNormalized.reduce((s, i) => s + i.price * i.qty, 0)
       const orderPayload: any = {
@@ -259,21 +248,6 @@ export default function CheckoutPage() {
     }
   }, []);
 
-  function fillFromCart() {
-    try {
-      const items = (cart?.items || []).map((i: any) => ({ offer_id: i.productId, qty: i.qty, price: i.price || 0 }));
-      if (items.length > 0) {
-        setItemsJson(JSON.stringify(items));
-      } else {
-        const raw = localStorage.getItem('sf_cart_v1');
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        const lsItems = (parsed?.items || []).map((i: any) => ({ offer_id: i.productId, qty: i.qty, price: i.price || 0 }));
-        setItemsJson(JSON.stringify(lsItems));
-      }
-    } catch {}
-  }
-
   return (
     <>
       <Header />
@@ -326,10 +300,17 @@ export default function CheckoutPage() {
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Email</label>
-          <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={loggedIn}
-                 style={{ width: '100%', padding: 8, background: loggedIn ? '#f3f4f6' : undefined, color: loggedIn ? '#6b7280' : undefined, borderColor: (!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ? '#b00' : undefined }} />
-          {!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && <div style={{ color: '#b00' }}>Некорректный email</div>}
-          {loggedIn && <div style={{ color: '#6b7280', fontSize: 12, marginTop: 4 }}>Email взят из профиля. Изменить можно в аккаунте.</div>}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={loggedIn}
+                   style={{ flex: 1, padding: 8, background: loggedIn ? '#f3f4f6' : undefined, color: loggedIn ? '#6b7280' : undefined, borderColor: (!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ? '#b00' : undefined }} />
+            {!loggedIn && (
+              <a href="/account?redirect=/checkout" style={{ padding: '8px 12px', fontSize: 14, color: '#2563eb', textDecoration: 'none', whiteSpace: 'nowrap', alignSelf: 'center' }}>
+                Войти
+              </a>
+            )}
+          </div>
+          {!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && <div style={{ color: '#b00', marginTop: 4 }}>Некорректный email</div>}
+          {loggedIn && <div style={{ color: '#6b7280', fontSize: 12, marginTop: 4 }}>Email взят из профиля.</div>}
         </div>
         <div>
           <label style={{ display: 'block', fontWeight: 600 }}>Телефон</label>
@@ -347,15 +328,12 @@ export default function CheckoutPage() {
         </div>
       </section>
       <form onSubmit={submit}>
-        <label htmlFor="items-json" style={{ display: "block", marginBottom: 8 }}>Items (JSON)</label>
-        <textarea id="items-json"
-          rows={6}
-          style={{ width: "100%", fontFamily: "monospace", padding: 8 }}
-          value={itemsJson}
-          onChange={(e) => setItemsJson(e.target.value)}
-        />
+        {cart.items.length === 0 && (
+          <div style={{ padding: 12, border: '1px solid #f59e0b', borderRadius: 8, marginBottom: 12, backgroundColor: '#fef3c7' }}>
+            <p style={{ margin: 0, color: '#92400e' }}>Корзина пуста. Добавьте товары в корзину для оформления заказа.</p>
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <button type="button" onClick={fillFromCart} disabled={loading}>Из корзины</button>
           <button type="button" onClick={createPayment} disabled={loading || !canAct}>
             {paymentIntent ? "Платёж создан" : "Создать платёж"}
           </button>
@@ -380,7 +358,6 @@ export default function CheckoutPage() {
       {redirectToken && (
         <p style={{ marginTop: 4, color: "#6b7280" }}>Токен провайдера: {redirectToken}</p>
       )}
-      {itemsError && <p style={{ color: "#b00" }}>Items: {itemsError}</p>}
       {error && <p style={{ color: "#b00" }}>Ошибка: {error}</p>}
       {result && (
         <pre style={{ marginTop: 12, background: "#f7f7f7", padding: 12 }}>{JSON.stringify(result, null, 2)}</pre>
