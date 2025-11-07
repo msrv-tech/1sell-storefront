@@ -4,6 +4,9 @@ import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
 import { getSession, setSession } from "../lib/session";
 import Header from "../components/Header";
+import { useAddressConfig } from "../lib/hooks/useAddressConfig";
+import { AddressAutocompleteInput, AddressSuggestion } from "../components/AddressAutocompleteInput";
+import { mapAddressSuggestionToOrder } from "../lib/address-utils";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -26,6 +29,13 @@ export default function CheckoutPage() {
   const [zip, setZip] = useState("");
   const [country, setCountry] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [selectedAddressSuggestion, setSelectedAddressSuggestion] = useState<AddressSuggestion | null>(null);
+  const [addressConfigError, setAddressConfigError] = useState(false);
+
+  // Чтение конфигурации адреса
+  const { config: addressConfig, isLoading: addressConfigLoading, error: addressConfigErrorData } = useAddressConfig();
+  const useAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
+  const useFallbackForm = !addressConfigLoading && (!useAutocomplete || addressConfigError);
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -44,6 +54,13 @@ export default function CheckoutPage() {
     }
   }, []);
 
+  // Обработка ошибок конфигурации адреса
+  useEffect(() => {
+    if (addressConfigErrorData) {
+      setAddressConfigError(true);
+    }
+  }, [addressConfigErrorData]);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -57,7 +74,11 @@ export default function CheckoutPage() {
     
     setSubmitted(true);
     const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
-    const addressValid = !!(line1 && city && zip && country);
+    // Пересчитываем useAutocomplete на основе текущих значений
+    const currentUseAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
+    const addressValid = currentUseAutocomplete 
+      ? !!(line1 && selectedAddressSuggestion)
+      : !!(line1 && city && zip && country);
     const nameValid = name.trim().length >= 2;
     if (!emailValid || !addressValid || !nameValid) {
       setError("Заполните обязательные поля формы");
@@ -73,6 +94,29 @@ export default function CheckoutPage() {
         price: item.price || 0,
       }))
       const totalCalc = itemsNormalized.reduce((s, i) => s + i.price * i.qty, 0)
+      
+      // Формируем структуру адреса для заказа
+      let shipping: any = null;
+      if (currentUseAutocomplete && selectedAddressSuggestion) {
+        const addressData = mapAddressSuggestionToOrder(selectedAddressSuggestion);
+        shipping = {
+          address: {
+            display: addressData.display
+          },
+          meta: addressData.meta
+        };
+      } else if (line1) {
+        // Фолбэк: старая структура адреса
+        shipping = {
+          address: {
+            line1,
+            city,
+            postal_code: zip,
+            country
+          }
+        };
+      }
+
       const orderPayload: any = {
         id: `web-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
         status: 'new',
@@ -80,6 +124,10 @@ export default function CheckoutPage() {
         total: totalCalc,
         items: itemsNormalized,
       };
+      
+      if (shipping) {
+        orderPayload.shipping = shipping;
+      }
       const order = await createOrder(orderPayload);
       setResult(order);
       // Очистка корзины и редирект на страницу статуса заказа
@@ -319,12 +367,50 @@ export default function CheckoutPage() {
         <div />
         <div style={{ gridColumn: '1 / span 2' }}>
           <label style={{ display: 'block', fontWeight: 600 }}>Адрес</label>
-          <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6, borderColor: submitted && !line1 ? '#b00' : undefined }} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8, borderColor: submitted && !city ? '#b00' : undefined }} />
-            <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8, borderColor: submitted && !zip ? '#b00' : undefined }} />
-          </div>
-          <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6, borderColor: submitted && !country ? '#b00' : undefined }} />
+          {addressConfigLoading && (
+            <div style={{ padding: 8, color: '#6b7280', fontSize: 14 }}>Загрузка конфигурации адреса...</div>
+          )}
+          {useAutocomplete && (
+            <>
+              <AddressAutocompleteInput
+                value={line1}
+                onChange={(value) => {
+                  setLine1(value);
+                  // Сбрасываем выбранную подсказку при ручном изменении
+                  if (!value) {
+                    setSelectedAddressSuggestion(null);
+                  }
+                }}
+                onSelect={(suggestion) => {
+                  setSelectedAddressSuggestion(suggestion);
+                  const addressData = mapAddressSuggestionToOrder(suggestion);
+                  // Заполняем поля для обратной совместимости, если нужно
+                  if (addressData.meta.city) setCity(addressData.meta.city);
+                  if (addressData.meta.postal_code) setZip(addressData.meta.postal_code);
+                  if (addressData.meta.country) setCountry(addressData.meta.country);
+                }}
+                placeholder="Введите адрес"
+                disabled={loading}
+                error={submitted && !line1}
+                country="RU"
+              />
+              {addressConfigErrorData && (
+                <div style={{ marginTop: 4, fontSize: 12, color: '#b00' }}>
+                  Ошибка загрузки автоподсказок. Используется стандартная форма.
+                </div>
+              )}
+            </>
+          )}
+          {useFallbackForm && (
+            <>
+              <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6, borderColor: submitted && !line1 ? '#b00' : undefined }} />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8, borderColor: submitted && !city ? '#b00' : undefined }} />
+                <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8, borderColor: submitted && !zip ? '#b00' : undefined }} />
+              </div>
+              <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6, borderColor: submitted && !country ? '#b00' : undefined }} />
+            </>
+          )}
         </div>
       </section>
       <form onSubmit={submit}>
