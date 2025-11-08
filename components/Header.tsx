@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from '../lib/cart_context';
@@ -15,26 +15,33 @@ const Header: React.FC<HeaderProps> = ({ onSearch }) => {
   const router = useRouter();
   const { cart } = useCart();
 
-  // Загружаем сессию при монтировании компонента
+  const updateSession = useCallback(() => {
+    setSessionState(getSession());
+  }, []);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const updateSession = () => setSessionState(getSession());
-
     updateSession();
 
-    const handleSessionChange = () => updateSession();
-    const sessionListener = (_event: Event) => handleSessionChange();
+    const sessionListener = (event: Event) => {
+      const custom = event as CustomEvent<{ session: Session | null }>;
+      if (custom.detail && 'session' in custom.detail) {
+        setSessionState(custom.detail.session ?? null);
+      } else {
+        updateSession();
+      }
+    };
     const storageListener = (_event: StorageEvent) => updateSession();
 
-    window.addEventListener(sessionEventName, sessionListener);
+    window.addEventListener(sessionEventName, sessionListener as EventListener);
     window.addEventListener('storage', storageListener);
 
     return () => {
-      window.removeEventListener(sessionEventName, sessionListener);
+      window.removeEventListener(sessionEventName, sessionListener as EventListener);
       window.removeEventListener('storage', storageListener);
     };
-  }, []);
+  }, [updateSession]);
 
   // Функция выхода
   const handleLogout = () => {

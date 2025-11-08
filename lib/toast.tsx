@@ -12,7 +12,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
   const show = useCallback((t: Omit<Toast, "id">) => {
     const id = Date.now() + Math.random();
-    setItems((prev) => [...prev, { id, ...t }]);
+    const text =
+      typeof t.text === "string"
+        ? t.text
+        : t.text == null
+          ? ""
+          : (() => {
+              try {
+                if (typeof t.text === "object") {
+                  return JSON.stringify(t.text);
+                }
+                return String(t.text);
+              } catch {
+                return String(t.text);
+              }
+            })();
+    setItems((prev) => [...prev, { id, ...t, text }]);
     setTimeout(() => setItems((prev) => prev.filter((i) => i.id !== id)), 3500);
   }, []);
 
