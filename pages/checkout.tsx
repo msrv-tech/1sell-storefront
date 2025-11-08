@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
@@ -6,7 +6,66 @@ import { getSession, setSession } from "../lib/session";
 import Header from "../components/Header";
 import { useAddressConfig } from "../lib/hooks/useAddressConfig";
 import { AddressAutocompleteInput, AddressSuggestion } from "../components/AddressAutocompleteInput";
-import { mapAddressSuggestionToOrder } from "../lib/address-utils";
+import { AddressForm } from "../components/AddressForm";
+import {
+  mapAddressSuggestionToOrder,
+  formValueToUserAddressPayload,
+  userAddressToOrder,
+  formatAddressForDisplay,
+  UserAddress,
+  AddressFormValue,
+} from "../lib/address-utils";
+
+const humanizeBackendError = (message: string | null | undefined, fallback: string): string => {
+  const normalized = message?.toString().trim().toLowerCase()
+  if (!normalized) return fallback
+
+  if (normalized.includes('internal_server_error')) {
+    return 'Сервис подсказок временно недоступен. Попробуйте позже или заполните адрес вручную.'
+  }
+
+  if (normalized === 'authentication_required') {
+    return 'Для использования сохранённых адресов войдите заново.'
+  }
+
+  if (normalized === 'core api unavailable') {
+    return 'Core API недоступен. Попробуйте позже.'
+  }
+
+  return message ?? fallback
+}
+
+const resolveErrorMessage = (payload: any, fallback: string): string => {
+  if (!payload || (typeof payload === 'string' && payload.trim().length === 0)) {
+    return fallback;
+  }
+
+  if (typeof payload === 'string') {
+    return humanizeBackendError(payload, fallback);
+  }
+
+  if (typeof payload?.message === 'string' && payload.message.trim().length > 0) {
+    return humanizeBackendError(payload.message, fallback);
+  }
+
+  const err = payload?.error;
+  if (typeof err === 'string' && err.trim().length > 0) {
+    return humanizeBackendError(err, fallback);
+  }
+
+  if (err && typeof err === 'object') {
+    if (typeof err.message === 'string' && err.message.trim().length > 0) {
+      return humanizeBackendError(err.message, fallback);
+    }
+    if (err.code) {
+      const code = String(err.code).trim();
+      const message = typeof err.message === 'string' ? err.message.trim() : '';
+      return humanizeBackendError([code, message].filter(Boolean).join(': '), fallback);
+    }
+  }
+
+  return fallback;
+};
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -31,6 +90,12 @@ export default function CheckoutPage() {
   const [submitted, setSubmitted] = useState(false);
   const [selectedAddressSuggestion, setSelectedAddressSuggestion] = useState<AddressSuggestion | null>(null);
   const [addressConfigError, setAddressConfigError] = useState(false);
+  const [addresses, setAddresses] = useState<UserAddress[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(false);
+  const [addressesError, setAddressesError] = useState<string | null>(null);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [showNewAddressForm, setShowNewAddressForm] = useState(false);
+  const [addressFormSubmitting, setAddressFormSubmitting] = useState(false);
 
   // Чтение конфигурации адреса
   const { config: addressConfig, isLoading: addressConfigLoading, error: addressConfigErrorData } = useAddressConfig();
@@ -41,6 +106,13 @@ export default function CheckoutPage() {
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const hasItems = cart.items.length > 0;
   const canAct = hasItems;
+  const friendlyAddressesError = useMemo(() => {
+    if (!addressesError) return null;
+    if (addressesError === 'authentication_required') {
+      return 'Не удалось загрузить адреса. Войдите заново, чтобы использовать сохранённые адреса.';
+    }
+    return addressesError;
+  }, [addressesError]);
 
   // Auth note: если нет сессии, не редиректим, но показываем подсказку
   const [loggedIn, setLoggedIn] = useState<boolean>(false);
@@ -54,12 +126,148 @@ export default function CheckoutPage() {
     }
   }, []);
 
+  const loadAddresses = useCallback(
+    async (preferredId?: string | null) => {
+      const sessionData = getSession();
+      if (!sessionData?.token) {
+        setAddresses([]);
+        setSelectedAddressId(null);
+        setAddressesError(null);
+        return;
+      }
+
+      setAddressesLoading(true);
+      setAddressesError(null);
+
+      try {
+        const headers = new Headers({ accept: 'application/json' });
+        headers.set('authorization', `Bearer ${sessionData.token}`);
+
+        const response = await fetch('/api/account/addresses', { headers });
+        const text = await response.text();
+        let data: any = null;
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = null;
+          }
+        }
+
+        if (!response.ok) {
+          const message = resolveErrorMessage(data, `Не удалось загрузить адреса (код ${response.status})`);
+          throw new Error(message);
+        }
+
+        const list = Array.isArray(data) ? (data as UserAddress[]) : [];
+        const sorted = list.slice().sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
+        setAddresses(sorted);
+        setSelectedAddressId(prev => {
+          let nextId = preferredId ?? prev;
+          if (nextId && !sorted.some(addr => addr.id === nextId)) {
+            nextId = null;
+          }
+          if (!nextId) {
+            nextId = sorted.find(addr => addr.is_default)?.id || sorted[0]?.id || null;
+          }
+          return nextId;
+        });
+      } catch (error) {
+        console.error('Failed to load addresses', error);
+        const message = error instanceof Error ? error.message : resolveErrorMessage(error, 'Не удалось загрузить адреса');
+        setAddresses([]);
+        setAddressesError(message);
+        setSelectedAddressId(null);
+      } finally {
+        setAddressesLoading(false);
+      }
+    },
+    [],
+  );
+
   // Обработка ошибок конфигурации адреса
   useEffect(() => {
     if (addressConfigErrorData) {
       setAddressConfigError(true);
+    } else if (!addressConfigLoading) {
+      setAddressConfigError(false);
     }
-  }, [addressConfigErrorData]);
+  }, [addressConfigErrorData, addressConfigLoading]);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setAddresses([]);
+      setSelectedAddressId(null);
+      setShowNewAddressForm(false);
+      return;
+    }
+
+    void loadAddresses();
+  }, [loggedIn, loadAddresses]);
+
+  const handleAddAddress = useCallback(
+    async (formValue: AddressFormValue, _ctx?: { suggestion: AddressSuggestion | null }) => {
+      setAddressFormSubmitting(true);
+      try {
+        const sessionData = getSession();
+        if (!sessionData?.token) {
+          throw new Error('Требуется авторизация для сохранения адреса');
+        }
+
+        const payload = formValueToUserAddressPayload(formValue);
+        const headers = new Headers({
+          accept: 'application/json',
+          'content-type': 'application/json',
+        });
+        headers.set('authorization', `Bearer ${sessionData.token}`);
+
+        const response = await fetch('/api/account/addresses', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+        });
+
+        const text = await response.text();
+        let created: any = null;
+        if (text) {
+          try {
+            created = JSON.parse(text);
+          } catch {
+            created = null;
+          }
+        }
+
+        if (!response.ok) {
+          const message = resolveErrorMessage(created, `Не удалось сохранить адрес (код ${response.status})`);
+          if (message.toLowerCase().includes('authentication_required')) {
+            setAddressesError('Для сохранения адреса нужна повторная авторизация. Перейдите в личный кабинет и войдите заново.');
+          } else {
+            setAddressesError(message);
+          }
+          return;
+        }
+
+        const newId = created && typeof created === 'object' && typeof created.id === 'string' ? created.id : null;
+        await loadAddresses(newId ?? undefined);
+        if (newId) {
+          setSelectedAddressId(newId);
+        }
+        setShowNewAddressForm(false);
+        setAddressesError(null);
+        setSelectedAddressSuggestion(null);
+      } catch (error) {
+        throw error;
+      } finally {
+        setAddressFormSubmitting(false);
+      }
+    },
+    [loadAddresses],
+  );
+
+  const handleSelectAddress = useCallback((id: string) => {
+    setSelectedAddressId(id);
+    setSelectedAddressSuggestion(null);
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,12 +284,26 @@ export default function CheckoutPage() {
     const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
     // Пересчитываем useAutocomplete на основе текущих значений
     const currentUseAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
-    const addressValid = currentUseAutocomplete 
-      ? !!(line1 && selectedAddressSuggestion)
-      : !!(line1 && city && zip && country);
     const nameValid = name.trim().length >= 2;
-    if (!emailValid || !addressValid || !nameValid) {
-      setError("Заполните обязательные поля формы");
+    let addressValid = false;
+    if (loggedIn) {
+      addressValid = !!selectedAddressId;
+    } else {
+      addressValid = currentUseAutocomplete
+        ? !!(line1.trim() && selectedAddressSuggestion)
+        : !!(line1.trim() && city.trim() && zip.trim() && country.trim());
+    }
+
+    if (!nameValid) {
+      setError("Укажите имя");
+      return;
+    }
+    if (!emailValid) {
+      setError("Введите корректный email");
+      return;
+    }
+    if (!addressValid) {
+      setError(loggedIn ? "Выберите или добавьте адрес доставки" : "Заполните адрес");
       return;
     }
     setLoading(true);
@@ -97,23 +319,35 @@ export default function CheckoutPage() {
       
       // Формируем структуру адреса для заказа
       let shipping: any = null;
-      if (currentUseAutocomplete && selectedAddressSuggestion) {
+      if (loggedIn && selectedAddressId) {
+        const savedAddress = addresses.find((addr) => addr.id === selectedAddressId);
+        if (savedAddress) {
+          const mappedAddress = userAddressToOrder(savedAddress);
+          shipping = {
+            address: {
+              display: mappedAddress.display,
+            },
+            meta: mappedAddress.meta,
+          };
+        }
+      } else if (currentUseAutocomplete && selectedAddressSuggestion) {
         const addressData = mapAddressSuggestionToOrder(selectedAddressSuggestion);
         shipping = {
           address: {
-            display: addressData.display
+            display: addressData.display,
           },
-          meta: addressData.meta
+          meta: addressData.meta,
         };
-      } else if (line1) {
-        // Фолбэк: старая структура адреса
+      } else if (line1.trim()) {
+        const manualMeta: Record<string, any> = {};
+        if (country.trim()) manualMeta.country = country.trim();
+        if (zip.trim()) manualMeta.postal_code = zip.trim();
+        if (city.trim()) manualMeta.city = city.trim();
         shipping = {
           address: {
-            line1,
-            city,
-            postal_code: zip,
-            country
-          }
+            display: line1.trim(),
+          },
+          meta: manualMeta,
         };
       }
 
@@ -184,7 +418,11 @@ export default function CheckoutPage() {
       const res = await fetch('/api/auth/otp/verify', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ email, otp }) });
       const j = await res.json().catch(()=>({}));
       if (!res.ok) throw new Error(j?.error || 'Неверный код');
-      setSession({ email, token: j?.token });
+      const sessionData = j?.session ?? j;
+      if (!sessionData?.token) {
+        throw new Error('Core API не вернул токен авторизации');
+      }
+      setSession({ email, token: sessionData.token });
       setLoggedIn(true); setAuthMsg('Вход выполнен');
     } catch (err: any) { setError(String(err?.message || err)); }
     finally { setLoading(false); }
@@ -365,50 +603,179 @@ export default function CheckoutPage() {
           <input value={phone} onChange={(e) => setPhone(e.target.value)} style={{ width: '100%', padding: 8 }} />
         </div>
         <div />
-        <div style={{ gridColumn: '1 / span 2' }}>
+        <div style={{ gridColumn: '1 / span 2', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <label style={{ display: 'block', fontWeight: 600 }}>Адрес</label>
-          {addressConfigLoading && (
-            <div style={{ padding: 8, color: '#6b7280', fontSize: 14 }}>Загрузка конфигурации адреса...</div>
-          )}
-          {useAutocomplete && (
+          {loggedIn ? (
             <>
-              <AddressAutocompleteInput
-                value={line1}
-                onChange={(value) => {
-                  setLine1(value);
-                  // Сбрасываем выбранную подсказку при ручном изменении
-                  if (!value) {
-                    setSelectedAddressSuggestion(null);
-                  }
-                }}
-                onSelect={(suggestion) => {
-                  setSelectedAddressSuggestion(suggestion);
-                  const addressData = mapAddressSuggestionToOrder(suggestion);
-                  // Заполняем поля для обратной совместимости, если нужно
-                  if (addressData.meta.city) setCity(addressData.meta.city);
-                  if (addressData.meta.postal_code) setZip(addressData.meta.postal_code);
-                  if (addressData.meta.country) setCountry(addressData.meta.country);
-                }}
-                placeholder="Введите адрес"
-                disabled={loading}
-                error={submitted && !line1}
-                country="RU"
-              />
-              {addressConfigErrorData && (
-                <div style={{ marginTop: 4, fontSize: 12, color: '#b00' }}>
-                  Ошибка загрузки автоподсказок. Используется стандартная форма.
+              {addressesLoading && (
+                <div style={{ padding: 8, color: '#6b7280', fontSize: 14 }}>Загрузка адресов...</div>
+              )}
+              {friendlyAddressesError && (
+                <div style={{ color: '#b00', fontSize: 13, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span>{friendlyAddressesError}</span>
+                  {addressesError === 'authentication_required' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void router.push('/account?redirect=/checkout');
+                      }}
+                      style={{ alignSelf: 'flex-start', padding: '6px 10px', fontSize: 13 }}
+                    >
+                      Перейти в личный кабинет
+                    </button>
+                  )}
                 </div>
               )}
+              {addresses.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {addresses.map((addr) => {
+                    const selected = selectedAddressId === addr.id;
+                    const formatted = formatAddressForDisplay({
+                      country: addr.country,
+                      postal_code: addr.postal_code ?? undefined,
+                      region: addr.region ?? undefined,
+                      city: addr.city ?? undefined,
+                      street: addr.street ?? undefined,
+                      house: addr.house ?? undefined,
+                      block: addr.block ?? undefined,
+                      apartment: addr.apartment ?? undefined,
+                    });
+
+                    return (
+                      <label
+                        key={addr.id}
+                        style={{
+                          display: 'flex',
+                          gap: 12,
+                          alignItems: 'flex-start',
+                          padding: 12,
+                          border: '1px solid #e5e7eb',
+                          borderRadius: 8,
+                          background: selected ? '#f3f4f6' : '#fff',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="shipping-address"
+                          value={addr.id}
+                          checked={selected}
+                          onChange={() => handleSelectAddress(addr.id)}
+                          disabled={addressesLoading || addressFormSubmitting}
+                          style={{ marginTop: 4 }}
+                        />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span style={{ fontWeight: 600 }}>{addr.display || formatted || 'Без названия'}</span>
+                          {formatted && (
+                            <span style={{ fontSize: 13, color: '#4b5563' }}>{formatted}</span>
+                          )}
+                          <span style={{ fontSize: 12, color: '#6b7280' }}>
+                            ID: {addr.id}
+                            {addr.is_default ? ' · по умолчанию' : ''}
+                          </span>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              {!addressesLoading && addresses.length === 0 && !showNewAddressForm && (
+                <div style={{ fontSize: 14, color: '#6b7280' }}>
+                  Адресов пока нет. Добавьте адрес, чтобы ускорить оформление.
+                </div>
+              )}
+              {showNewAddressForm ? (
+                <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, background: '#f9fafb' }}>
+                  <AddressForm
+                    useAutocomplete={useAutocomplete}
+                    defaultCountry={addressConfig?.country || 'RU'}
+                    submitLabel="Сохранить адрес"
+                    isSubmitting={addressFormSubmitting}
+                    onSubmit={handleAddAddress}
+                    onCancel={() => {
+                      if (!addressFormSubmitting) {
+                        setShowNewAddressForm(false);
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowNewAddressForm(true)}
+                  disabled={addressFormSubmitting || addressesLoading}
+                  style={{ alignSelf: 'flex-start' }}
+                >
+                  {addresses.length === 0 ? 'Добавить адрес' : 'Добавить ещё один адрес'}
+                </button>
+              )}
             </>
-          )}
-          {useFallbackForm && (
+          ) : (
             <>
-              <input placeholder="Строка адреса" value={line1} onChange={(e) => setLine1(e.target.value)} style={{ width: '100%', padding: 8, marginBottom: 6, borderColor: submitted && !line1 ? '#b00' : undefined }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <input placeholder="Город" value={city} onChange={(e) => setCity(e.target.value)} style={{ padding: 8, borderColor: submitted && !city ? '#b00' : undefined }} />
-                <input placeholder="Индекс" value={zip} onChange={(e) => setZip(e.target.value)} style={{ padding: 8, borderColor: submitted && !zip ? '#b00' : undefined }} />
-              </div>
-              <input placeholder="Страна" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: '100%', padding: 8, marginTop: 6, borderColor: submitted && !country ? '#b00' : undefined }} />
+              {addressConfigLoading && (
+                <div style={{ padding: 8, color: '#6b7280', fontSize: 14 }}>Загрузка конфигурации адреса...</div>
+              )}
+              {useAutocomplete && (
+                <>
+                  <AddressAutocompleteInput
+                    value={line1}
+                    onChange={(value) => {
+                      setLine1(value);
+                      setSelectedAddressSuggestion(null);
+                    }}
+                    onSelect={(suggestion) => {
+                      setSelectedAddressSuggestion(suggestion);
+                      const addressData = mapAddressSuggestionToOrder(suggestion);
+                      if (addressData.meta.city) setCity(addressData.meta.city);
+                      if (addressData.meta.postal_code) setZip(addressData.meta.postal_code);
+                      if (addressData.meta.country) setCountry(addressData.meta.country);
+                    }}
+                    placeholder="Введите адрес"
+                    disabled={loading}
+                    error={submitted && !line1}
+                    country={addressConfig?.country || 'RU'}
+                    selectedSuggestion={selectedAddressSuggestion}
+                  />
+                  {addressConfigErrorData && (
+                    <div style={{ marginTop: 4, fontSize: 12, color: '#b00' }}>
+                      Ошибка загрузки автоподсказок. Используется стандартная форма.
+                    </div>
+                  )}
+                </>
+              )}
+              {(useFallbackForm || addressConfigError) && (
+                <>
+                  <input
+                    placeholder="Строка адреса"
+                    value={line1}
+                    onChange={(e) => {
+                      setLine1(e.target.value);
+                      setSelectedAddressSuggestion(null);
+                    }}
+                    style={{ width: '100%', padding: 8, marginBottom: 6, borderColor: submitted && !line1 ? '#b00' : undefined }}
+                  />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <input
+                      placeholder="Город"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      style={{ padding: 8, borderColor: submitted && !city ? '#b00' : undefined }}
+                    />
+                    <input
+                      placeholder="Индекс"
+                      value={zip}
+                      onChange={(e) => setZip(e.target.value)}
+                      style={{ padding: 8, borderColor: submitted && !zip ? '#b00' : undefined }}
+                    />
+                  </div>
+                  <input
+                    placeholder="Страна"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    style={{ width: '100%', padding: 8, marginTop: 6, borderColor: submitted && !country ? '#b00' : undefined }}
+                  />
+                </>
+              )}
             </>
           )}
         </div>

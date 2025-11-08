@@ -40,6 +40,7 @@ export interface AddressAutocompleteInputProps {
   disabled?: boolean
   error?: boolean
   country?: string
+  selectedSuggestion?: AddressSuggestion | null
 }
 
 export function AddressAutocompleteInput({
@@ -49,7 +50,8 @@ export function AddressAutocompleteInput({
   placeholder = 'Адрес',
   disabled = false,
   error = false,
-  country = 'RU'
+  country = 'RU',
+  selectedSuggestion = null
 }: AddressAutocompleteInputProps) {
   const [query, setQuery] = useState(value)
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([])
@@ -117,6 +119,25 @@ const normalizeSuggestion = useCallback((item: any): AddressSuggestion => {
       display: displayCandidate,
       data
     }
+  }, [])
+
+  const humanizeErrorMessage = useCallback((raw: string): string => {
+    const normalized = raw?.toString().trim().toLowerCase()
+    if (!normalized) return raw
+
+    if (normalized.includes('internal_server_error')) {
+      return 'Сервис подсказок временно недоступен. Попробуйте позже или введите адрес вручную.'
+    }
+
+    if (normalized === 'authentication_required') {
+      return 'Сервис подсказок требует авторизации. Войдите заново и попробуйте ещё раз.'
+    }
+
+    if (normalized === 'core api unavailable') {
+      return 'Сервис подсказок Core API недоступен. Попробуйте позже.'
+    }
+
+    return raw
   }, [])
 
   // Функция для запроса подсказок с обработкой ошибок и rate-limit
@@ -195,7 +216,7 @@ const normalizeSuggestion = useCallback((item: any): AddressSuggestion => {
           // Если не JSON, используем текст ошибки или статус
           errorMsg = errorText || errorMsg
         }
-        throw new Error(errorMsg)
+        throw new Error(humanizeErrorMessage(errorMsg))
       }
 
       const data = await response.json()
@@ -209,11 +230,11 @@ const normalizeSuggestion = useCallback((item: any): AddressSuggestion => {
       console.error('Address suggest error:', err)
       let errorMsg = 'Не удалось загрузить подсказки'
       if (err instanceof Error) {
-        errorMsg = err.message
+        errorMsg = humanizeErrorMessage(err.message)
       } else if (typeof err === 'string') {
-        errorMsg = err
+        errorMsg = humanizeErrorMessage(err)
       } else if (err?.error) {
-        errorMsg = typeof err.error === 'string' ? err.error : 'Ошибка запроса'
+        errorMsg = humanizeErrorMessage(typeof err.error === 'string' ? err.error : 'Ошибка запроса')
       }
       setErrorMessage(errorMsg)
       setSuggestions([])
@@ -221,7 +242,7 @@ const normalizeSuggestion = useCallback((item: any): AddressSuggestion => {
     } finally {
       setIsLoading(false)
     }
-  }, [country, normalizeSuggestion])
+  }, [country, normalizeSuggestion, humanizeErrorMessage])
 
   // Синхронизация query с value
   useEffect(() => {
@@ -229,6 +250,22 @@ const normalizeSuggestion = useCallback((item: any): AddressSuggestion => {
     setQuery(safeValue)
     currentQueryRef.current = safeValue
   }, [value])
+
+  useEffect(() => {
+    if (!selectedSuggestion) return
+
+    const displayValue =
+      selectedSuggestion.display ||
+      selectedSuggestion.unrestricted_value ||
+      selectedSuggestion.value ||
+      ''
+
+    skipNextFetchRef.current = true
+    setQuery(displayValue)
+    currentQueryRef.current = displayValue
+    setSuggestions([])
+    setIsOpen(false)
+  }, [selectedSuggestion])
 
   // Debounce для запросов подсказок
   useEffect(() => {

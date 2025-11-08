@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import useSWR from 'swr'
 
 export interface AuthConfig {
-  auth_mode: 'otp' | 'password' | 'both'
+  auth_mode: 'otp' | 'password' | 'both' | 'otp+password'
   oauth_providers: string[]
   access_ttl_seconds: number
   refresh_ttl_seconds: number

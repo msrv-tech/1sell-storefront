@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useToast } from '../lib/toast'
 import { setSession, Session } from '../lib/session'
 import { mergeCartWithUser } from '../lib/cart_client'
@@ -21,8 +21,20 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
   const [otpSent, setOtpSent] = useState(false)
   const [countdown, setCountdown] = useState(0)
   const [isRegistering, setIsRegistering] = useState(false)
+  const [showReset, setShowReset] = useState(false)
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request')
+  const [resetCode, setResetCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
   const { show } = useToast()
   const { config: authConfig, isLoading: configLoading } = useAuthConfig()
+
+  const { otpEnabled, passwordEnabled } = useMemo(() => {
+    const mode = authConfig?.auth_mode
+    return {
+      otpEnabled: mode === 'otp' || mode === 'both' || mode === 'otp+password',
+      passwordEnabled: mode === 'password' || mode === 'both' || mode === 'otp+password',
+    }
+  }, [authConfig])
 
   // Обновляем конфигурацию OAuth при загрузке
   useEffect(() => {
@@ -31,7 +43,30 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
     }
   }, [authConfig])
 
+  useEffect(() => {
+    if (method !== 'password') {
+      setShowReset(false)
+      setResetStep('request')
+      setResetCode('')
+      setNewPassword('')
+    }
+  }, [method])
+
+  useEffect(() => {
+    if (configLoading || !authConfig) return
+
+    if (passwordEnabled && !otpEnabled && method !== 'password') {
+      setMethod('password')
+    } else if (otpEnabled && !passwordEnabled && method !== 'otp') {
+      setMethod('otp')
+    } else if (!otpEnabled && !passwordEnabled) {
+      setMethod('otp')
+    }
+  }, [authConfig, configLoading, method, otpEnabled, passwordEnabled])
+
   const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)
+  const resetCodeValid = resetCode.trim().length > 0
+  const newPasswordValid = newPassword.length >= 8
 
   // Обратный отсчет для повторной отправки OTP
   useEffect(() => {
@@ -144,21 +179,25 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
       const data = await response.json()
 
       if (response.ok) {
-        const session: Session = { 
-          email: data.session.email, 
-          token: data.session.token 
+        if (!data || typeof data !== 'object' || typeof (data as any).access_token !== 'string') {
+          show({ type: 'error', text: 'Core API не вернул access_token' })
+          return
+        }
+
+        const session: Session = {
+          email,
+          token: (data as any).access_token,
         }
         setSession(session)
         onLogin(session)
         show({ type: 'success', text: 'Вход выполнен успешно' })
-        
-        // Объединяем корзину гостя с пользователем
+
         try {
           await mergeCartWithUser(email)
         } catch (error) {
           console.warn('Failed to merge cart with user:', error)
         }
-        
+
         onClose?.()
       } else {
         show({ type: 'error', text: data.error || 'Ошибка входа' })
@@ -181,8 +220,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
       return
     }
 
-    if (password.length < 6) {
-      show({ type: 'error', text: 'Пароль должен содержать минимум 6 символов' })
+    if (password.length < 8) {
+      show({ type: 'error', text: 'Пароль должен содержать минимум 8 символов' })
       return
     }
 
@@ -198,18 +237,41 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
         })
       })
 
-      const data = await response.json()
+      const text = await response.text()
+      let data: any = {}
+      try {
+        data = text ? JSON.parse(text) : {}
+      } catch {
+        data = { message: text }
+      }
 
       if (response.ok) {
+        if (response.status === 202) {
+          show({ type: 'info', text: data.message || 'На почту отправлен код подтверждения. Введите его, чтобы завершить регистрацию.' })
+          if (otpEnabled) {
+            setMethod('otp')
+            setOtp('')
+            setOtpSent(true)
+            if (countdown === 0) {
+              setCountdown(60)
+            }
+          }
+          return
+        }
+
+        if (!data || typeof data !== 'object' || typeof (data as any).access_token !== 'string') {
+          show({ type: 'error', text: 'Core API не вернул access_token' })
+          return
+        }
+
         const session: Session = { 
-          email: data.session.email, 
-          token: data.session.token 
+          email, 
+          token: (data as any).access_token 
         }
         setSession(session)
         onLogin(session)
         show({ type: 'success', text: 'Регистрация выполнена успешно' })
         
-        // Объединяем корзину гостя с пользователем
         try {
           await mergeCartWithUser(email)
         } catch (error) {
@@ -218,13 +280,120 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
         
         onClose?.()
       } else {
-        show({ type: 'error', text: data.error || 'Ошибка регистрации' })
+        show({ type: 'error', text: data.error || data.message || 'Ошибка регистрации' })
       }
     } catch (error) {
       show({ type: 'error', text: 'Ошибка сети' })
     } finally {
       setLoading(false)
     }
+  }
+
+  const handlePasswordResetRequest = async () => {
+    if (!emailValid) {
+      show({ type: 'error', text: 'Введите корректный email' })
+      return
+    }
+
+    setLoading(true)
+    try {
+      const response = await fetch('/api/auth/reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      })
+
+      const text = await response.text()
+      let data: any = {}
+      try {
+        data = text ? JSON.parse(text) : {}
+      } catch {
+        data = { message: text }
+      }
+
+      if (response.ok) {
+        show({ type: 'info', text: data.message || 'Письмо с кодом отправлено на указанный email.' })
+        setResetStep('confirm')
+        setResetCode('')
+        setNewPassword('')
+      } else {
+        show({ type: 'error', text: data.error || data.message || 'Не удалось отправить код' })
+      }
+    } catch (error) {
+      show({ type: 'error', text: 'Ошибка сети' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handlePasswordResetConfirm = async () => {
+    if (!resetCodeValid) {
+      show({ type: 'error', text: 'Введите код из письма' })
+      return
+    }
+
+    if (!newPasswordValid) {
+      show({ type: 'error', text: 'Пароль должен содержать минимум 8 символов' })
+      return
+    }
+
+    setLoading(true)
+    try {
+      const response = await fetch('/api/auth/reset/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code: resetCode.trim(), new_password: newPassword })
+      })
+
+      const text = await response.text()
+      let data: any = {}
+      try {
+        data = text ? JSON.parse(text) : {}
+      } catch {
+        data = { message: text }
+      }
+
+      if (response.ok) {
+        if (typeof data.status !== 'string') {
+          show({ type: 'error', text: data?.message || 'Не удалось сменить пароль' })
+          return
+        }
+
+        const statusValue = data.status.toLowerCase()
+
+        if (statusValue === 'ok') {
+          show({ type: 'success', text: data.message || 'Пароль изменён. Войдите с новым паролем.' })
+          setShowReset(false)
+          setResetStep('request')
+          setResetCode('')
+          setNewPassword('')
+          setPassword('')
+          setIsRegistering(false)
+          setMethod('password')
+          return
+        }
+
+        if (statusValue === 'invalid') {
+          show({ type: 'error', text: data.message || 'Неверный или уже использованный код подтверждения' })
+          return
+        }
+
+        show({ type: 'error', text: data.message || 'Не удалось сменить пароль' })
+      } else {
+        show({ type: 'error', text: data.error || data.message || 'Не удалось сменить пароль' })
+      }
+    } catch (error) {
+      show({ type: 'error', text: 'Ошибка сети' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResetCancel = () => {
+    setShowReset(false)
+    setResetStep('request')
+    setResetCode('')
+    setNewPassword('')
   }
 
   const handleOAuthLogin = (provider: 'google' | 'vk') => {
@@ -261,7 +430,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
           padding: 4,
           borderRadius: 8
         }}>
-          {authConfig?.auth_mode === 'password' || authConfig?.auth_mode === 'both' ? (
+          {passwordEnabled ? (
             <button
               onClick={() => setMethod('password')}
               style={{
@@ -280,7 +449,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
               Пароль
             </button>
           ) : null}
-          {authConfig?.auth_mode === 'otp' || authConfig?.auth_mode === 'both' ? (
+          {otpEnabled ? (
             <button
               onClick={() => setMethod('otp')}
               style={{
@@ -370,6 +539,30 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
             onBlur={(e) => e.target.style.borderColor = '#d1d5db'}
             disabled={loading}
           />
+        {!showReset && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowReset(true)
+              setResetStep('request')
+              setResetCode('')
+              setNewPassword('')
+              setIsRegistering(false)
+            }}
+            style={{
+              marginTop: 8,
+              background: 'none',
+              border: 'none',
+              color: '#2563eb',
+              cursor: 'pointer',
+              fontSize: 13,
+              textDecoration: 'underline',
+              padding: 0,
+            }}
+          >
+            Забыли пароль?
+          </button>
+        )}
         </div>
       )}
 
@@ -409,9 +602,136 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
         </div>
       )}
 
-      {/* Кнопки действий */}
+      {/* Кнопки действий / восстановление */}
       <div style={{ marginBottom: 16 }}>
-        {method === 'password' ? (
+        {method === 'password' && showReset ? (
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            backgroundColor: '#f3f4f6',
+            padding: '12px 16px',
+            borderRadius: 8,
+          }}>
+            {resetStep === 'request' ? (
+              <>
+                <div style={{ fontSize: 13, color: '#374151' }}>
+                  Введите email, мы отправим код для восстановления пароля.
+                </div>
+                <button
+                  onClick={handlePasswordResetRequest}
+                  disabled={!emailValid || loading}
+                  style={{
+                    padding: '10px 14px',
+                    backgroundColor: emailValid ? '#2563eb' : '#9ca3af',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: 8,
+                    fontSize: 15,
+                    fontWeight: 500,
+                    cursor: emailValid ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  {loading ? 'Отправка...' : 'Получить код'}
+                </button>
+                <button
+                  onClick={handleResetCancel}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#6b7280',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    textDecoration: 'underline',
+                  }}
+                  disabled={loading}
+                >
+                  Отмена
+                </button>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, color: '#374151' }}>
+                  Введите код из письма и новый пароль.
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 500, marginBottom: 4 }}>
+                    Код подтверждения
+                  </label>
+                  <input
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value)}
+                    placeholder="0000"
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: 8,
+                      fontSize: 15,
+                      boxSizing: 'border-box',
+                    }}
+                    disabled={loading}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 500, marginBottom: 4 }}>
+                    Новый пароль
+                  </label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Минимум 8 символов"
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: 8,
+                      fontSize: 15,
+                      boxSizing: 'border-box',
+                    }}
+                    disabled={loading}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    onClick={handlePasswordResetConfirm}
+                    disabled={loading || !resetCodeValid || !newPasswordValid}
+                    style={{
+                      flex: 1,
+                      padding: '10px 14px',
+                      backgroundColor: (!resetCodeValid || !newPasswordValid) ? '#9ca3af' : '#2563eb',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: 8,
+                      fontSize: 15,
+                      fontWeight: 500,
+                      cursor: (!resetCodeValid || !newPasswordValid) ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    {loading ? 'Сохранение...' : 'Сменить пароль'}
+                  </button>
+                  <button
+                    onClick={handleResetCancel}
+                    style={{
+                      padding: '10px 14px',
+                      backgroundColor: '#fff',
+                      color: '#374151',
+                      border: '1px solid #d1d5db',
+                      borderRadius: 8,
+                      fontSize: 15,
+                      fontWeight: 500,
+                      cursor: 'pointer'
+                    }}
+                    disabled={loading}
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        ) : method === 'password' ? (
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               onClick={isRegistering ? handlePasswordRegister : handlePasswordLogin}
@@ -508,8 +828,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLogin, onClose }) => {
             )}
           </div>
         )}
-        
-        {otpSent && countdown > 0 && (
+
+        {otpSent && countdown > 0 && method === 'otp' && (
           <div style={{ 
             textAlign: 'center', 
             fontSize: 12, 

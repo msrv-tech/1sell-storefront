@@ -3,6 +3,7 @@ import useSWR from 'swr'
 export interface AddressConfig {
   enabled: boolean
   provider?: 'dadata' | string
+  country?: string
 }
 
 const fetcher = (url: string) => fetch(url).then(res => {

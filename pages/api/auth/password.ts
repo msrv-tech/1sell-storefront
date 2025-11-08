@@ -31,22 +31,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
 
         if (!loginResponse.ok) {
-          const errorData = await loginResponse.json().catch(() => ({}))
+          const errorText = await loginResponse.text()
+          let errorData: any = {}
+          try {
+            errorData = errorText ? JSON.parse(errorText) : {}
+          } catch {
+            errorData = { message: errorText }
+          }
           return res.status(loginResponse.status).json({ 
             error: errorData.message || 'Login failed' 
           })
         }
 
-        const loginData = await loginResponse.json()
-        return res.status(200).json(loginData)
+        const loginText = await loginResponse.text()
+        let loginData: any = {}
+        try {
+          loginData = loginText ? JSON.parse(loginText) : {}
+        } catch {
+          loginData = { message: loginText }
+        }
+        return res.status(loginResponse.status).json(loginData)
 
       case 'register':
         if (!password) {
           return res.status(400).json({ error: 'Password is required' })
         }
 
-        if (password.length < 6) {
-          return res.status(400).json({ error: 'Password must be at least 6 characters' })
+        if (password.length < 8) {
+          return res.status(400).json({ error: 'Password must be at least 8 characters' })
         }
 
         // Проксируем запрос регистрации в Core API
@@ -57,14 +69,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
 
         if (!registerResponse.ok) {
-          const errorData = await registerResponse.json().catch(() => ({}))
+          const errorText = await registerResponse.text()
+          let errorData: any = {}
+          try {
+            errorData = errorText ? JSON.parse(errorText) : {}
+          } catch {
+            errorData = { message: errorText }
+          }
           return res.status(registerResponse.status).json({ 
             error: errorData.message || 'Registration failed' 
           })
         }
 
-        const registerData = await registerResponse.json()
-        return res.status(201).json(registerData)
+        const registerText = await registerResponse.text()
+        let registerData: any = {}
+        try {
+          registerData = registerText ? JSON.parse(registerText) : {}
+        } catch {
+          registerData = { message: registerText }
+        }
+        return res.status(registerResponse.status).json(registerData)
 
       case 'check_email':
         // Проверяем существование email через Core API

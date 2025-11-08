@@ -11,3 +11,13 @@ step:
   produces: []
   acceptance: []
 ```
+
+```yaml
+step:
+  id: PLAN-SF-081
+  title: Адресная книга — управление адресами и выбор в чекауте (с автоподстановкой)
+  task_ref: PLAN-SF-081
+  depends_on: []
+  produces: []
+  acceptance: []
+```

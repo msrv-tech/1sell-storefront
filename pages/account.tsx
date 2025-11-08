@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { getSession, setSession, Session } from "../lib/session";
 import { listOrdersDelta, Order } from "../lib/api";
 import { useToast } from "../lib/toast";
@@ -7,14 +7,18 @@ import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
 import LoginForm from "../components/LoginForm";
-
-type AccountAddress = {
-  id: string;
-  line1: string;
-  city: string;
-  country: string;
-  is_default: boolean;
-};
+import { AddressAutocompleteInput, AddressSuggestion } from "../components/AddressAutocompleteInput";
+import { useAddressConfig } from "../lib/hooks/useAddressConfig";
+import {
+  addressSuggestionToFormValue,
+  createEmptyAddressFormValue,
+  formValueToUserAddressPayload,
+  userAddressToFormValue,
+  userAddressToSuggestion,
+  UserAddress,
+  AddressFormValue,
+  formatAddressForDisplay,
+} from "../lib/address-utils";
 
 type AccountPaymentMethod = {
   id: string;
@@ -24,27 +28,287 @@ type AccountPaymentMethod = {
   status?: 'active' | 'inactive' | 'requires_action' | string;
 };
 
+type AddressFormProps = {
+  initial?: UserAddress | null;
+  submitLabel: string;
+  onSubmit: (value: AddressFormValue) => Promise<void>;
+  onCancel: () => void;
+  busy?: boolean;
+};
+
+const formatMetaValue = (value: unknown): string => {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+function AddressForm({ initial = null, submitLabel, onSubmit, onCancel, busy = false }: AddressFormProps) {
+  const { config: addressConfig, isLoading: configLoading, error: configError } = useAddressConfig();
+  const defaultCountry = addressConfig?.country || 'RU';
+
+  const initialForm = useMemo(() => {
+    if (initial) {
+      return userAddressToFormValue(initial, defaultCountry);
+    }
+    return createEmptyAddressFormValue(defaultCountry);
+  }, [initial, defaultCountry]);
+
+  const [form, setForm] = useState<AddressFormValue>(initialForm);
+  const [selectedSuggestion, setSelectedSuggestion] = useState<AddressSuggestion | null>(
+    initial ? userAddressToSuggestion(initial) : null
+  );
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [configErrored, setConfigErrored] = useState(false);
+
+  useEffect(() => {
+    setForm(initialForm);
+    setSubmitError(null);
+  }, [initialForm]);
+
+  useEffect(() => {
+    if (initial) {
+      setSelectedSuggestion(userAddressToSuggestion(initial));
+    } else {
+      setSelectedSuggestion(null);
+    }
+  }, [initial]);
+
+  useEffect(() => {
+    if (configError) {
+      setConfigErrored(true);
+    }
+  }, [configError]);
+
+  const useAutocomplete =
+    !!addressConfig && addressConfig.enabled && addressConfig.provider === 'dadata' && !configErrored;
+
+  const handleSuggestionSelect = useCallback(
+    (suggestion: AddressSuggestion) => {
+      setSelectedSuggestion(suggestion);
+      setForm(prev => addressSuggestionToFormValue(suggestion, prev, defaultCountry));
+      setSubmitError(null);
+    },
+    [defaultCountry]
+  );
+
+  const handleDisplayChange = useCallback((value: string) => {
+    setSelectedSuggestion(null);
+    setForm(prev => ({ ...prev, display: value }));
+    setSubmitError(null);
+  }, []);
+
+  const handleFieldChange = useCallback(<K extends keyof AddressFormValue>(field: K, value: AddressFormValue[K]) => {
+    setForm(prev => ({ ...prev, [field]: value }));
+  }, []);
+
+  const handleSubmit = useCallback(
+    async (event: FormEvent) => {
+      event.preventDefault();
+      if (!form.display.trim()) {
+        setSubmitError('Укажите адрес');
+        return;
+      }
+
+      setSaving(true);
+      try {
+        await onSubmit(form);
+        setSubmitError(null);
+      } catch (error) {
+        const message =
+          error instanceof Error && error.message ? error.message : 'Не удалось сохранить адрес';
+        setSubmitError(message);
+      } finally {
+        setSaving(false);
+      }
+    },
+    [form, onSubmit]
+  );
+
+  const effectiveBusy = busy || saving;
+  const metaEntries = Object.entries(form.meta ?? {}).filter(([, value]) => {
+    if (value == null) return false;
+    const formatted = formatMetaValue(value).trim();
+    return formatted.length > 0;
+  });
+
+  return (
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {useAutocomplete ? (
+        <AddressAutocompleteInput
+          value={form.display}
+          onChange={handleDisplayChange}
+          onSelect={handleSuggestionSelect}
+          disabled={effectiveBusy}
+          selectedSuggestion={selectedSuggestion}
+          placeholder="Введите адрес"
+        />
+      ) : (
+        <input
+          value={form.display}
+          onChange={(e) => handleDisplayChange(e.target.value)}
+          placeholder="Полный адрес"
+          disabled={effectiveBusy}
+          style={{ padding: 8 }}
+        />
+      )}
+
+      {configLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Загрузка конфигурации адреса...</div>}
+      {configErrored && (
+        <div style={{ fontSize: 12, color: '#b00' }}>
+          Автоподсказки недоступны, заполните адрес вручную.
+        </div>
+      )}
+      {!useAutocomplete && !configLoading && !configErrored && (
+        <div style={{ fontSize: 12, color: '#6b7280' }}>Автоподсказки выключены, введите адрес вручную.</div>
+      )}
+
+      <div
+        style={{
+          display: 'grid',
+          gap: 8,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+        }}
+      >
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Страна</span>
+          <input
+            value={form.country}
+            onChange={(e) => handleFieldChange('country', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Индекс</span>
+          <input
+            value={form.postal_code}
+            onChange={(e) => handleFieldChange('postal_code', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Регион</span>
+          <input
+            value={form.region}
+            onChange={(e) => handleFieldChange('region', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Город</span>
+          <input
+            value={form.city}
+            onChange={(e) => handleFieldChange('city', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Улица</span>
+          <input
+            value={form.street}
+            onChange={(e) => handleFieldChange('street', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Дом</span>
+          <input
+            value={form.house}
+            onChange={(e) => handleFieldChange('house', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Корпус</span>
+          <input
+            value={form.block}
+            onChange={(e) => handleFieldChange('block', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span>Квартира</span>
+          <input
+            value={form.apartment}
+            onChange={(e) => handleFieldChange('apartment', e.target.value)}
+            disabled={effectiveBusy}
+            style={{ padding: 8 }}
+          />
+        </label>
+      </div>
+
+      {metaEntries.length > 0 && (
+        <div style={{ fontSize: 12, color: '#6b7280' }}>
+          Технические данные: {metaEntries.map(([key, value]) => `${key}: ${formatMetaValue(value)}`).join(', ')}
+        </div>
+      )}
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
+        <input
+          type="checkbox"
+          checked={form.is_default}
+          onChange={(e) => handleFieldChange('is_default', e.target.checked)}
+          disabled={effectiveBusy}
+        />
+        Сделать адресом по умолчанию
+      </label>
+
+      {submitError && <div style={{ color: '#b00', fontSize: 13 }}>{submitError}</div>}
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="submit" disabled={effectiveBusy}>
+          {effectiveBusy ? 'Сохранение...' : submitLabel}
+        </button>
+        <button type="button" onClick={onCancel} disabled={effectiveBusy}>
+          Отмена
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [addresses, setAddresses] = useState<AccountAddress[]>([]);
+  const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [methods, setMethods] = useState<AccountPaymentMethod[]>([]);
-  const [adrLine1, setAdrLine1] = useState("");
-  const [adrCity, setAdrCity] = useState("");
-  const [adrCountry, setAdrCountry] = useState("");
   const [pmLast4, setPmLast4] = useState("");
   const [tab, setTab] = useState<'orders'|'addresses'|'methods'>('orders');
+  const [isAddingAddress, setIsAddingAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [addressActionInProgress, setAddressActionInProgress] = useState(false);
+  const [addressMutationId, setAddressMutationId] = useState<string | null>(null);
   const { show } = useToast();
   const [tracking, setTracking] = useState(false);
   const [tracker] = useState(() => createOrdersTracker(4000));
+  const editingAddress = useMemo(() => addresses.find((a) => a.id === editingAddressId) || null, [addresses, editingAddressId]);
   const { data: lastOrder } = useSWR(session ? '/api/orders/last' : null, async () => {
     const r = await fetch('/api/orders?limit=1');
     const arr = await r.json();
     return Array.isArray(arr) ? arr[0] : null;
   })
 
-  const requestJson = useCallback(async (input: RequestInfo, init?: RequestInit) => {
-    const response = await fetch(input, init);
+  const requestJson = useCallback(async (input: RequestInfo, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers as HeadersInit | undefined);
+    headers.set('accept', 'application/json');
+    if (session?.token) {
+      headers.set('authorization', `Bearer ${session.token}`);
+    }
+
+    const response = await fetch(input, { ...init, headers });
     const text = await response.text();
     let payload: any = null;
 
@@ -64,7 +328,7 @@ export default function AccountPage() {
     }
 
     return payload;
-  }, []);
+  }, [session?.token]);
 
   const handleError = useCallback((error: unknown, fallback: string) => {
     const message = error instanceof Error && error.message ? error.message : fallback;
@@ -75,7 +339,8 @@ export default function AccountPage() {
     try {
       const data = await requestJson('/api/account/addresses');
       if (Array.isArray(data)) {
-        setAddresses(data as AccountAddress[]);
+        const sorted = (data as UserAddress[]).slice().sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
+        setAddresses(sorted);
       } else {
         setAddresses([]);
       }
@@ -102,6 +367,106 @@ export default function AccountPage() {
       }
     }
   }, [requestJson, handleError]);
+
+  const handleCreateAddress = useCallback(
+    async (formValue: AddressFormValue) => {
+      setAddressActionInProgress(true);
+      setAddressMutationId(null);
+      try {
+        const payload = formValueToUserAddressPayload(formValue);
+        await requestJson('/api/account/addresses', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await refreshAddresses(false);
+        setIsAddingAddress(false);
+        show({ type: 'success', text: 'Адрес сохранён' });
+      } catch (error) {
+        throw error;
+      } finally {
+        setAddressActionInProgress(false);
+        setAddressMutationId(null);
+      }
+    },
+    [requestJson, refreshAddresses, show],
+  );
+
+  const handleUpdateAddress = useCallback(
+    async (id: string, formValue: AddressFormValue) => {
+      setAddressActionInProgress(true);
+      setAddressMutationId(id);
+      try {
+        const payload = formValueToUserAddressPayload(formValue);
+        await requestJson(`/api/account/addresses/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await refreshAddresses(false);
+        setEditingAddressId(null);
+        show({ type: 'success', text: 'Адрес обновлён' });
+      } catch (error) {
+        throw error;
+      } finally {
+        setAddressActionInProgress(false);
+        setAddressMutationId(null);
+      }
+    },
+    [requestJson, refreshAddresses, show],
+  );
+
+  const handleMakeDefaultAddress = useCallback(
+    async (id: string) => {
+      setAddressActionInProgress(true);
+      setAddressMutationId(id);
+      try {
+        await requestJson(`/api/account/addresses/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ is_default: true }),
+        });
+        await refreshAddresses(false);
+        show({ type: 'success', text: 'Адрес по умолчанию обновлён' });
+      } catch (error) {
+        handleError(error, 'Не удалось обновить адрес');
+      } finally {
+        setAddressActionInProgress(false);
+        setAddressMutationId(null);
+      }
+    },
+    [requestJson, refreshAddresses, show, handleError],
+  );
+
+  const handleDeleteAddress = useCallback(
+    async (id: string) => {
+      if (typeof window !== 'undefined') {
+        const confirmed = window.confirm('Удалить адрес?');
+        if (!confirmed) {
+          return;
+        }
+      }
+
+      setAddressActionInProgress(true);
+      setAddressMutationId(id);
+      try {
+        await requestJson(`/api/account/addresses/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        await refreshAddresses(false);
+        if (editingAddressId === id) {
+          setEditingAddressId(null);
+        }
+        show({ type: 'success', text: 'Адрес удалён' });
+      } catch (error) {
+        handleError(error, 'Не удалось удалить адрес');
+      } finally {
+        setAddressActionInProgress(false);
+        setAddressMutationId(null);
+      }
+    },
+    [requestJson, refreshAddresses, show, handleError, editingAddressId],
+  );
 
   const paymentStatusLabels = useMemo<Record<string, string>>(() => ({
     active: 'активен',
@@ -272,70 +637,137 @@ export default function AccountPage() {
         </div>
       )}
 
-      {tab === 'addresses' && (<>
-      <h2 style={{ marginTop: 24 }}>Адреса доставки</h2>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-        <input placeholder="Строка адреса" value={adrLine1} onChange={(e) => setAdrLine1(e.target.value)} />
-        <input placeholder="Город" value={adrCity} onChange={(e) => setAdrCity(e.target.value)} />
-        <input placeholder="Страна" value={adrCountry} onChange={(e) => setAdrCountry(e.target.value)} />
-        <button
-          disabled={!adrLine1 || !adrCity || !adrCountry}
-          onClick={async () => {
-            try {
-              await requestJson('/api/account/addresses', {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ line1: adrLine1, city: adrCity, country: adrCountry }),
-              });
-              await refreshAddresses();
-              setAdrLine1("");
-              setAdrCity("");
-              setAdrCountry("");
-              show({ type: 'success', text: 'Адрес добавлен' });
-            } catch (error) {
-              handleError(error, 'Не удалось добавить адрес');
-            }
-          }}
-        >Добавить</button>
-      </div>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {addresses.map((a) => (
-          <li key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, borderBottom: '1px solid #eee', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span>{a.line1}, {a.city}, {a.country} {a.is_default ? '(по умолчанию)' : ''}</span>
-              <span style={{ fontSize: 12, color: '#666' }}>ID: {a.id}</span>
+      {tab === 'addresses' && (
+        <section style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <h2 style={{ margin: 0 }}>Адреса доставки</h2>
+            {!isAddingAddress && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingAddress(true);
+                  setEditingAddressId(null);
+                }}
+                disabled={addressActionInProgress}
+              >
+                Добавить адрес
+              </button>
+            )}
+          </div>
+
+          {isAddingAddress && (
+            <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#f9fafb' }}>
+              <h3 style={{ marginTop: 0, marginBottom: 12 }}>Новый адрес</h3>
+              <AddressForm
+                submitLabel="Сохранить адрес"
+                onSubmit={handleCreateAddress}
+                onCancel={() => {
+                  if (!addressActionInProgress) {
+                    setIsAddingAddress(false);
+                  }
+                }}
+                busy={addressActionInProgress}
+              />
             </div>
-            <button
-              disabled={a.is_default}
-              onClick={async () => {
-                try {
-                  await requestJson(`/api/account/addresses?id=${a.id}`, {
-                    method: 'PATCH',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ is_default: true }),
-                  });
-                  await refreshAddresses();
-                  show({ type: 'success', text: 'Адрес по умолчанию обновлён' });
-                } catch (error) {
-                  handleError(error, 'Не удалось обновить адрес');
-                }
-              }}
-            >Сделать по умолчанию</button>
-            <button
-              onClick={async () => {
-                try {
-                  await requestJson(`/api/account/addresses?id=${a.id}`, { method: 'DELETE' });
-                  await refreshAddresses();
-                  show({ type: 'success', text: 'Адрес удалён' });
-                } catch (error) {
-                  handleError(error, 'Не удалось удалить адрес');
-                }
-              }}
-            >Удалить</button>
-          </li>
-        ))}
-      </ul>
-      </>)}
+          )}
+
+          {addresses.length === 0 && !isAddingAddress && (
+            <div style={{ padding: 16, borderRadius: 8, border: '1px dashed #d1d5db', color: '#6b7280', background: '#f9fafb' }}>
+              Адресов пока нет. Добавьте адрес, чтобы ускорить оформление заказа.
+            </div>
+          )}
+
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {addresses.map((a) => {
+              const isMutating = addressActionInProgress && addressMutationId === a.id;
+              const formatted = formatAddressForDisplay({
+                country: a.country,
+                postal_code: a.postal_code ?? undefined,
+                region: a.region ?? undefined,
+                city: a.city ?? undefined,
+                street: a.street ?? undefined,
+                house: a.house ?? undefined,
+                block: a.block ?? undefined,
+                apartment: a.apartment ?? undefined,
+              });
+              const metaEntries = a.meta && typeof a.meta === 'object'
+                ? Object.entries(a.meta).filter(([, value]) => {
+                    if (value == null) return false;
+                    return formatMetaValue(value).trim().length > 0;
+                  })
+                : [];
+
+              if (editingAddressId === a.id) {
+                return (
+                  <li key={a.id} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#fff' }}>
+                    <h3 style={{ marginTop: 0, marginBottom: 12 }}>Редактирование адреса</h3>
+                    <AddressForm
+                      initial={a}
+                      submitLabel="Сохранить изменения"
+                      onSubmit={async (value) => {
+                        await handleUpdateAddress(a.id, value);
+                      }}
+                      onCancel={() => {
+                        if (!addressActionInProgress) {
+                          setEditingAddressId(null);
+                        }
+                      }}
+                      busy={isMutating}
+                    />
+                  </li>
+                );
+              }
+
+              return (
+                <li key={a.id} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#fff', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontWeight: 600 }}>{a.display || formatted || 'Без названия'}</div>
+                    {formatted && <div style={{ fontSize: 13, color: '#4b5563' }}>{formatted}</div>}
+                    {metaEntries.length > 0 && (
+                      <div style={{ fontSize: 12, color: '#6b7280' }}>
+                        {metaEntries.map(([key, value]) => `${key}: ${formatMetaValue(value)}`).join(', ')}
+                      </div>
+                    )}
+                    <div style={{ fontSize: 12, color: '#6b7280', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                      <span>ID: {a.id}</span>
+                      {a.is_default && <span style={{ color: '#2563eb' }}>по умолчанию</span>}
+                      {a.last_used_at && (
+                        <span>последнее использование: {new Date(a.last_used_at).toLocaleString()}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAddressId(a.id);
+                        setIsAddingAddress(false);
+                      }}
+                      disabled={addressActionInProgress}
+                    >
+                      Редактировать
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { void handleMakeDefaultAddress(a.id); }}
+                      disabled={a.is_default || addressActionInProgress}
+                    >
+                      Сделать по умолчанию
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { void handleDeleteAddress(a.id); }}
+                      disabled={addressActionInProgress}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {tab === 'methods' && (<>
       <h2 style={{ marginTop: 24 }}>Платёжные методы</h2>
