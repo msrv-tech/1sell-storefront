@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCart } from '../lib/cart_context';
-import { getSession, Session } from '../lib/session';
+import { getSession, setSession as persistSession, Session, sessionEventName } from '../lib/session';
 import UserProfile from './UserProfile';
 
 interface HeaderProps {
@@ -11,19 +11,35 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ onSearch }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [session, setSession] = useState<Session>(null);
+  const [session, setSessionState] = useState<Session>(null);
   const router = useRouter();
   const { cart } = useCart();
 
   // Загружаем сессию при монтировании компонента
   useEffect(() => {
-    setSession(getSession());
+    if (typeof window === 'undefined') return;
+
+    const updateSession = () => setSessionState(getSession());
+
+    updateSession();
+
+    const handleSessionChange = () => updateSession();
+    const sessionListener = (_event: Event) => handleSessionChange();
+    const storageListener = (_event: StorageEvent) => updateSession();
+
+    window.addEventListener(sessionEventName, sessionListener);
+    window.addEventListener('storage', storageListener);
+
+    return () => {
+      window.removeEventListener(sessionEventName, sessionListener);
+      window.removeEventListener('storage', storageListener);
+    };
   }, []);
 
   // Функция выхода
   const handleLogout = () => {
-    setSession(null);
-    // Дополнительная логика выхода будет в UserProfile
+    persistSession(null);
+    setSessionState(null);
   };
 
   const handleSearch = (e: React.FormEvent) => {

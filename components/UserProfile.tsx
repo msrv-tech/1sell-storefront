@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Session } from '../lib/session'
+import { Session, setSession } from '../lib/session'
 import { useToast } from '../lib/toast'
 
 interface UserProfileProps {
@@ -37,8 +37,8 @@ const UserProfile: React.FC<UserProfileProps> = ({ session, onLogout }) => {
   const handleLogout = () => {
     if (confirm('Вы уверены, что хотите выйти?')) {
       // Очищаем сессию
+      setSession(null)
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('sf_session_v1')
         localStorage.removeItem('sf_cart')
         localStorage.removeItem('sf_favorites')
       }

@@ -1,5 +1,11 @@
 export type Session = { email: string; token?: string } | null;
 const KEY = "sf_session_v1";
+const EVENT = "sf-session-changed";
+
+const broadcast = (session: Session) => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: { session } }));
+};
 
 export function getSession(): Session {
   if (typeof window === "undefined") return null;
@@ -21,6 +27,9 @@ export function setSession(s: Session): void {
   } else {
     window.localStorage.setItem(KEY, JSON.stringify(s));
   }
+  broadcast(s);
 }
+
+export const sessionEventName = EVENT;
 
 

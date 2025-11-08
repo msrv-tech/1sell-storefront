@@ -610,11 +610,10 @@ export default function AccountPage() {
       <Header />
       
       <div style={{ maxWidth: 900, margin: "0 auto", padding: 16 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>Личный кабинет</h1>
-        <button onClick={logout}>Выйти</button>
-      </div>
-      <div>Вы вошли как: {session.email}</div>
+        <div style={{ display: "flex", justifyContent: "flex-start", alignItems: "center" }}>
+          <h1>Личный кабинет</h1>
+        </div>
+        <div>Вы вошли как: {session.email}</div>
       <nav style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button onClick={() => setTab('orders')} aria-pressed={tab==='orders'}>Заказы</button>
         <button onClick={() => setTab('addresses')} aria-pressed={tab==='addresses'}>Адреса</button>
