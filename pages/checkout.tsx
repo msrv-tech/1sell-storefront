@@ -69,7 +69,7 @@ const resolveErrorMessage = (payload: any, fallback: string): string => {
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { cart, clear } = useCart();
+  const { cart, clear, isLoading: cartLoading } = useCart();
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -105,7 +105,8 @@ export default function CheckoutPage() {
   const [otp, setOtp] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const hasItems = cart.items.length > 0;
-  const canAct = hasItems;
+  const canAct = hasItems && !cartLoading;
+  const showEmptyCartNotice = !cartLoading && cart.items.length === 0;
   const friendlyAddressesError = useMemo(() => {
     if (!addressesError) return null;
     if (addressesError === 'authentication_required') {
@@ -267,6 +268,7 @@ export default function CheckoutPage() {
   const handleSelectAddress = useCallback((id: string) => {
     setSelectedAddressId(id);
     setSelectedAddressSuggestion(null);
+    setError((prev) => (prev && prev.toLowerCase().includes('адрес') ? null : prev));
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -275,7 +277,7 @@ export default function CheckoutPage() {
     setResult(null);
     
     // Берем товары из корзины
-    if (cart.items.length === 0) {
+    if (!cartLoading && cart.items.length === 0) {
       setError("Корзина пуста. Добавьте товары в корзину для оформления заказа.");
       return;
     }
@@ -527,6 +529,37 @@ export default function CheckoutPage() {
   }
 
   useEffect(() => {
+    if (!submitted) return;
+
+    const currentUseAutocomplete =
+      addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
+
+    let addressValid = false;
+    if (loggedIn) {
+      addressValid = !!selectedAddressId;
+    } else {
+      addressValid = currentUseAutocomplete
+        ? !!(line1.trim() && selectedAddressSuggestion)
+        : !!(line1.trim() && city.trim() && zip.trim() && country.trim());
+    }
+
+    if (addressValid) {
+      setError((prev) => (prev && prev.toLowerCase().includes('адрес') ? null : prev));
+    }
+  }, [
+    submitted,
+    loggedIn,
+    selectedAddressId,
+    line1,
+    city,
+    zip,
+    country,
+    selectedAddressSuggestion,
+    addressConfig,
+    addressConfigError,
+  ]);
+
+  useEffect(() => {
     if (typeof window !== 'undefined') {
       const usp = new URLSearchParams(window.location.search);
       const paid = usp.get('paid');
@@ -557,12 +590,21 @@ export default function CheckoutPage() {
         </div>
       )}
       <div style={{ marginBottom: 8, color: '#555' }}>
-        Товаров: {cart.items.length}{cart.total != null ? `, сумма: ${cart.total}` : ''}
-        {cart.items.length > 0 && (
-          <button onClick={clear} style={{ marginLeft: 8 }}>Очистить корзину</button>
+        {cartLoading ? (
+          'Загрузка корзины…'
+        ) : (
+          <>
+            Товаров: {cart.items.length}{cart.total != null ? `, сумма: ${cart.total}` : ''}
+            {cart.items.length > 0 && (
+              <button onClick={clear} style={{ marginLeft: 8 }}>Очистить корзину</button>
+            )}
+          </>
         )}
       </div>
-      {cart.items.length > 0 && (
+      {cartLoading && (
+        <div style={{ marginBottom: 12, color: '#6b7280' }}>Синхронизируем корзину…</div>
+      )}
+      {!cartLoading && cart.items.length > 0 && (
         <div className="sf-card" style={{ marginBottom: 12 }}>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
             {cart.items.map((i) => (
@@ -781,7 +823,7 @@ export default function CheckoutPage() {
         </div>
       </section>
       <form onSubmit={submit}>
-        {cart.items.length === 0 && (
+        {showEmptyCartNotice && (
           <div style={{ padding: 12, border: '1px solid #f59e0b', borderRadius: 8, marginBottom: 12, backgroundColor: '#fef3c7' }}>
             <p style={{ margin: 0, color: '#92400e' }}>Корзина пуста. Добавьте товары в корзину для оформления заказа.</p>
           </div>

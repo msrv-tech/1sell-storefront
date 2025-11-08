@@ -46,7 +46,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   // Всегда загружаем корзину при инициализации (HttpOnly cookie недоступно из JS)
   useEffect(() => {
-    loadCartFromServer();
+    let cancelled = false;
+    setIsLoading(true);
+    loadCartFromServer().catch(() => {
+      /* ошибки уже залогированы внутри */
+    }).finally(() => {
+      if (!cancelled) {
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadCartFromServer]);
 
   const value = useMemo<CartContextValue>(() => ({
