@@ -94,7 +94,7 @@ function OrderDetails({ order, token, saas }: { order: Order; token: string | nu
         <div style={{ marginBottom: 8, color: '#b42318' }}>{cancelError}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        {token && <button onClick={handleCancel} disabled={isCancelling}>
+        {token && (!saas || currentOrder.status === 'new') && <button onClick={handleCancel} disabled={isCancelling}>
           {isCancelling ? 'Отмена…' : 'Отменить'}
         </button>}
         <button onClick={() => {
