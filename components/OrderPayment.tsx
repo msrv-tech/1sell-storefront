@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { getSession } from '../lib/session'
 
 type Payment = {
@@ -33,10 +33,16 @@ function redirectUrl(action: Payment['next_action']) {
   }
 }
 
-export default function OrderPayment({ orderId }: { orderId: string }) {
+export default function OrderPayment({ orderId, notFoundFallback, disabled }: {
+  orderId: string
+  notFoundFallback?: ReactNode
+  disabled?: boolean
+}) {
   const [payment, setPayment] = useState<Payment>()
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const [notFound, setNotFound] = useState(false)
+  const hasNotFoundFallback = notFoundFallback !== undefined
 
   const request = useCallback(async (method: 'GET' | 'POST') => {
     setBusy(true)
@@ -48,6 +54,10 @@ export default function OrderPayment({ orderId }: { orderId: string }) {
       const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/checkout/payment`, {
         method, headers, cache: 'no-store',
       })
+      if (response.status === 404 && hasNotFoundFallback) {
+        setNotFound(true)
+        return
+      }
       if (!response.ok) throw new Error()
       const current: Payment = await response.json()
       if (current.order_id !== orderId) throw new Error()
@@ -59,7 +69,7 @@ export default function OrderPayment({ orderId }: { orderId: string }) {
     } finally {
       setBusy(false)
     }
-  }, [orderId])
+  }, [orderId, hasNotFoundFallback])
 
   useEffect(() => {
     void request('GET')
@@ -67,6 +77,8 @@ export default function OrderPayment({ orderId }: { orderId: string }) {
 
   const canPay = payment?.reservation_state === 'held' &&
     ['not_started', 'unavailable', 'created', 'pending', 'requires_action'].includes(payment.payment_status)
+
+  if (notFound) return <>{notFoundFallback}</>
 
   return (
     <section>
@@ -76,8 +88,8 @@ export default function OrderPayment({ orderId }: { orderId: string }) {
         <p role="status">{statusLabels[payment.payment_status] || payment.payment_status}</p>
       </>}
       {error && <p role="alert">{error}</p>}
-      {canPay && <button disabled={busy} onClick={() => void request('POST')}>Перейти к оплате</button>}
-      <button disabled={busy} onClick={() => void request('GET')}>Обновить статус оплаты</button>
+      {canPay && <button disabled={busy || disabled} onClick={() => void request('POST')}>Перейти к оплате</button>}
+      <button disabled={busy || disabled} onClick={() => void request('GET')}>Обновить статус оплаты</button>
     </section>
   )
 }

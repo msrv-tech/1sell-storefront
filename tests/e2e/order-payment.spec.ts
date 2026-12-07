@@ -2,11 +2,16 @@ import { expect, test } from '@playwright/test'
 import { createServer, type Server } from 'node:http'
 
 const providerUrl = 'https://payment.example.test/synthetic-order'
+const buyerOrderId = 'buyer-web-order'
+const buyerToken = 'test-order-owner'
+const buyerProviderUrl = 'https://payment.example.test/buyer-order'
 let core: Server
 let saved: { id: string; key: string; session: string } | undefined
 let started = false
 let paid = false
 let creationRequests = 0
+let buyerStarted = false
+let buyerPaid = false
 
 test.beforeAll(async () => {
   core = createServer(async (req, res) => {
@@ -22,6 +27,22 @@ test.beforeAll(async () => {
     if (req.url === '/api/v1/cart') {
       const items = req.method === 'GET' ? [{ offer_id: 'offer', qty: 1, title: 'Тестовый товар', price: 10 }] : []
       return json(200, { id: 'cart', items, total: items.length * 10 })
+    }
+
+    const buyerOrderPath = `/api/v1/orders/${buyerOrderId}`
+    if (req.url === buyerOrderPath || req.url === `${buyerOrderPath}/checkout/payment`) {
+      if (req.headers.authorization !== `Bearer ${buyerToken}`) return json(401, {})
+      if (req.url === buyerOrderPath) return json(200, { id: buyerOrderId, status: 'new', items: [] })
+      if (req.method === 'POST') {
+        for await (const chunk of req) if (chunk.length) return json(400, {})
+        buyerStarted = true
+      }
+      return json(200, {
+        order_id: buyerOrderId, amount: '58.40', currency: 'RUB',
+        payment_status: buyerPaid ? 'succeeded' : buyerStarted ? 'requires_action' : 'not_started',
+        reservation_state: buyerPaid ? 'consumed' : 'held',
+        next_action: buyerStarted && !buyerPaid ? { type: 'redirect', redirect_url: buyerProviderUrl } : null,
+      })
     }
 
     const session = req.headers['x-guest-order-session']
@@ -109,4 +130,24 @@ test('guest retries order creation and reconciles payment after returning from t
   await expect(page).toHaveURL(/\/checkout\/return\?src=checkout&order_id=web-/)
   await expect(page.getByText('Оплата подтверждена')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Перейти к оплате' })).toHaveCount(0)
+})
+
+test('buyer resumes payment from the order details page', async ({ page }) => {
+  await page.addInitScript(token => {
+    localStorage.setItem('sf_session_v1', JSON.stringify({ email: 'buyer@example.test', token }))
+  }, buyerToken)
+  await page.context().route(buyerProviderUrl, route => {
+    buyerPaid = true
+    return route.fulfill({
+      status: 303,
+      headers: { location: `http://127.0.0.1:3101/checkout/return?order_id=${buyerOrderId}` },
+    })
+  })
+
+  await page.goto(`/orders/${buyerOrderId}`)
+  await expect(page.getByRole('heading', { name: `Заказ #${buyerOrderId}` })).toBeVisible()
+  await expect(page.getByText('К оплате 58.40 RUB')).toBeVisible()
+  await page.getByRole('button', { name: 'Перейти к оплате' }).click()
+  await expect(page).toHaveURL(`/checkout/return?order_id=${buyerOrderId}`)
+  await expect(page.getByText('Оплата подтверждена')).toBeVisible()
 })

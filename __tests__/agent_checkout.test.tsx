@@ -211,6 +211,48 @@ describe('Покупка через агента', () => {
     expect(container.textContent).toContain('Статус платежа: succeeded')
   })
 
+  it('продолжает оплату из карточки SaaS-заказа с суммой от Core', async () => {
+    const orderId = 'web-order'
+    const paymentEndpoint = `/api/orders/${orderId}/checkout/payment`
+    const payment = {
+      order_id: orderId, amount: '215.00', currency: 'RUB',
+      payment_status: 'not_started', reservation_state: 'held', next_action: null,
+    }
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: orderId, total: 215, items: [] }))
+      .mockResolvedValueOnce(jsonResponse(200, payment))
+      .mockResolvedValueOnce(jsonResponse(200, { ...payment, payment_status: 'succeeded', reservation_state: 'consumed' }))
+
+    await act(async () => root.render(<OrderDetailsPage id={orderId} saas />))
+    expect(container.textContent).toContain('К оплате 215.00 RUB')
+    const pay = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Перейти к оплате')
+    expect(pay).toBeDefined()
+    await act(async () => pay!.click())
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2, paymentEndpoint, {
+      method: 'GET', cache: 'no-store', headers: new Headers({
+        authorization: `Bearer ${buyer.token}`, 'x-requested-with': 'storefront',
+      }),
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(3, paymentEndpoint, {
+      method: 'POST', cache: 'no-store', headers: new Headers({
+        authorization: `Bearer ${buyer.token}`, 'x-requested-with': 'storefront',
+      }),
+    })
+    expect(container.textContent).toContain('Оплата подтверждена')
+    expect(container.textContent).not.toContain('Перейти к оплате')
+  })
+
+  it('оставляет сводку оплаты у SaaS-заказа без сохранённого резерва', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: 'legacy-order', payment_status: 'succeeded', items: [] }))
+      .mockResolvedValueOnce(jsonResponse(404, {}))
+
+    await act(async () => root.render(<OrderDetailsPage id="legacy-order" saas />))
+
+    expect(container.textContent).toContain('Статус платежа: succeeded')
+    expect(container.textContent).not.toContain('Не удалось проверить оплату заказа')
+    expect(container.textContent).not.toContain('Перейти к оплате')
+  })
+
   it('открывает гостевой заказ по токену ссылки', async () => {
     setSession(null)
     mockRouter.query = { token: 'signed-guest-token' }

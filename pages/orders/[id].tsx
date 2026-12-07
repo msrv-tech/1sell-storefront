@@ -1,15 +1,17 @@
 import type { GetServerSideProps } from 'next'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/router'
+import OrderPayment from '../../components/OrderPayment'
 import { buyerFetch, buyerLoginHref, useBuyerToken } from '../../lib/buyer-session'
+import { useCart } from '../../lib/cart_context'
+import { validOrderId } from '../../lib/server/guest-order-session'
+import { resolveStore } from '../../lib/server/store-domain'
 
 type Order = { id: string; status?: string; total?: number | null; currency?: string | null; payment_status?: string | null; payment_url?: string | null; items?: Array<{ sku?: string; offer_id?: string; qty?: number; price?: number }> }
 
-type Props = { id: string }
+type Props = { id: string; saas?: boolean }
 
-import { useCart } from '../../lib/cart_context'
-
-function OrderDetails({ order, token }: { order: Order; token: string | null }) {
+function OrderDetails({ order, token, saas }: { order: Order; token: string | null; saas: boolean }) {
   const { add } = useCart()
   const [currentOrder, setCurrentOrder] = useState(order)
   const [isCancelling, setIsCancelling] = useState(false)
@@ -68,12 +70,23 @@ function OrderDetails({ order, token }: { order: Order; token: string | null }) 
     }
   }, [currentOrder, token])
 
+  const paymentSummary = <>
+    <p>Статус платежа: {currentOrder.payment_status ?? '—'}</p>
+    {currentOrder.payment_url && <a href={currentOrder.payment_url}>Перейти к оплате</a>}
+  </>
+
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
       <h1>Заказ #{currentOrder.id}</h1>
       <div style={{ marginBottom: 12, color: '#555' }}>Статус: {currentOrder.status || '—'}; Сумма: {currentOrder.total ?? '—'} {currentOrder.currency}</div>
-      <p>Статус платежа: {currentOrder.payment_status ?? '—'}</p>
-      {currentOrder.payment_url && <a href={currentOrder.payment_url}>Перейти к оплате</a>}
+      {saas && token
+        ? <OrderPayment
+          key={currentOrder.status}
+          orderId={currentOrder.id}
+          notFoundFallback={paymentSummary}
+          disabled={isCancelling}
+        />
+        : paymentSummary}
       {cancelMessage && (
         <div style={{ marginBottom: 8, color: '#1a7f37' }}>{cancelMessage}</div>
       )}
@@ -106,8 +119,8 @@ function OrderDetails({ order, token }: { order: Order; token: string | null }) 
   )
 }
 
-function LoadOrder({ id, token, guestToken, login }: {
-  id: string; token: string | null; guestToken?: string; login: string
+function LoadOrder({ id, token, guestToken, login, saas }: {
+  id: string; token: string | null; guestToken?: string; login: string; saas: boolean
 }) {
   const [order, setOrder] = useState<Order>()
   const [status, setStatus] = useState<number>()
@@ -135,14 +148,14 @@ function LoadOrder({ id, token, guestToken, login }: {
     return () => controller.abort()
   }, [id, token, guestToken])
 
-  if (order) return <OrderDetails order={order} token={token} />
+  if (order) return <OrderDetails order={order} token={token} saas={saas} />
   if (status === 401 && !guestToken) return <p>Сессия истекла. <a href={login}>Войдите снова</a>.</p>
   if (status === 401 || status === 404) return <p>Заказ недоступен.</p>
   if (status) return <p>Не удалось загрузить заказ.</p>
   return <p>Загружаем заказ…</p>
 }
 
-export default function OrderDetailsPage({ id }: Props) {
+export default function OrderDetailsPage({ id, saas = false }: Props) {
   const router = useRouter()
   const token = useBuyerToken()
   const guestToken = router.query.token
@@ -150,15 +163,18 @@ export default function OrderDetailsPage({ id }: Props) {
   if (!router.isReady) return <p>Загружаем заказ…</p>
   if (guestToken !== undefined) {
     if (typeof guestToken !== 'string' || !guestToken) return <p>Ссылка на заказ недействительна.</p>
-    return <LoadOrder key={JSON.stringify([id, guestToken])} id={id} guestToken={guestToken} token={null} login={login} />
+    return <LoadOrder key={JSON.stringify([id, guestToken])} id={id} guestToken={guestToken} token={null} login={login} saas={saas} />
   }
   if (token === undefined) return <p>Загружаем заказ…</p>
   if (token === null) return <p><a href={login}>Войдите</a>, чтобы открыть заказ.</p>
-  return <LoadOrder key={JSON.stringify([id, token])} id={id} token={token} login={login} />
+  return <LoadOrder key={JSON.stringify([id, token])} id={id} token={token} login={login} saas={saas} />
 }
 
-export const getServerSideProps: GetServerSideProps<Props> = async ({ params }) => {
+export const getServerSideProps: GetServerSideProps<Props> = async ({ params, req, res }) => {
   const id = params?.id
   if (typeof id !== 'string' || !id) return { notFound: true }
-  return { props: { id } }
+  const store = resolveStore(req.headersDistinct?.host ?? req.headers.host)
+  if (!store) return { notFound: true }
+  res.setHeader('Cache-Control', 'private, no-store')
+  return { props: { id, saas: Boolean(store.hostname) && validOrderId(id) } }
 }
