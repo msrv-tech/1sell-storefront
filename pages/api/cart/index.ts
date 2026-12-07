@@ -1,5 +1,5 @@
-import type { NextApiRequest, NextApiResponse } from "next";
-import fetch from 'cross-fetch';
+import { withStore } from '../../../lib/server/store-api'
+import legacyFetch from 'cross-fetch';
 
 /**
  * Cart API proxy to Core with cookie-first approach
@@ -14,10 +14,10 @@ import fetch from 'cross-fetch';
  * - Idempotency-Key для POST
  * - Обработку ошибок 401/403/409/422
  */
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   res.setHeader('Cache-Control', 'no-store');
   
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
+  const base = store.coreBase('');
   const upstreamUrl = base.replace(/\/$/, '') + '/cart';
 
   // Для GET cart_id опционален — backend сам определит корзину по cookie/сессии
@@ -72,7 +72,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers['Authorization'] = String(req.headers.authorization);
     }
 
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       method: req.method,
       headers,
       body: req.method === 'POST' ? JSON.stringify(req.body ?? {}) : undefined,
@@ -92,7 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
       const retryUrl = new URL(upstreamUrl);
       // без cart_id
-      const retryUpstream = await fetch(retryUrl.toString(), {
+      const retryUpstream = await store.fetchCore(retryUrl.toString(), {
         method: req.method,
         headers,
         body: req.method === 'POST' ? JSON.stringify(req.body ?? {}) : undefined,
@@ -134,4 +134,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Cart API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}
+}, { legacyFetch })

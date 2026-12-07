@@ -1,11 +1,11 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false)
   const query = typeof req.query.q === 'string' ? req.query.q : (Array.isArray(req.query.q) ? req.query.q[0] : '')
   const country = typeof req.query.country === 'string' ? req.query.country : (Array.isArray(req.query.country) ? req.query.country[0] : 'RU')
 
@@ -27,7 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     url.searchParams.set('q', query)
     url.searchParams.set('country', country)
 
-    const response = await fetch(url.toString(), {
+    const response = await store.fetchCore(url.toString(), {
       method: 'GET',
       headers: { 
         'Accept': 'application/json',
@@ -63,5 +63,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Address suggest error:', error)
     return res.status(503).json({ error: 'Core API unavailable' })
   }
-}
-
+})

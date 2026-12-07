@@ -1,7 +1,15 @@
 # Artifacts
 .artifacts/
 contracts.tar.gz
-contracts/
+contracts/*
+!contracts/http/
+contracts/http/*
+!contracts/http/core.openapi.yaml
+!contracts/schemas/
+contracts/schemas/*
+!contracts/schemas/dto/
+contracts/schemas/dto/*
+!contracts/schemas/dto/*.yaml
 
 # Node / Next.js
 node_modules/

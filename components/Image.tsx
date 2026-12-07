@@ -57,7 +57,7 @@ export default function SafeImage({
         width={width}
         height={height}
         className={className}
-        priority={priority}
+        preload={priority}
         placeholder={placeholder}
         blurDataURL={blurDataURL}
         onError={() => setImageError(true)}

@@ -1,13 +1,13 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { withStore } from '../../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   const { id } = req.query;
 
   if (!id || typeof id !== 'string') {
     return res.status(400).json({ error: 'Product ID is required' });
   }
 
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+  const base = store.coreBase("http://localhost:8080/");
   const coreBase = base.endsWith("/") ? base : base + "/";
 
   const url = new URL(`catalog/products/${id}/reviews`, coreBase);
@@ -22,7 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       headers: { accept: "application/json" }
     });
 
@@ -47,4 +47,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: 'Unable to fetch reviews from core API'
     });
   }
-}
+}, { publicData: true })

@@ -1,0 +1,29 @@
+import { guestOrderSessionHeader, readGuestOrderSession, validOrderId } from '../../../../../lib/server/guest-order-session'
+import { withStore } from '../../../../../lib/server/store-api'
+
+export default withStore(async (req, res, store) => {
+  if (!store.hostname) return res.status(404).end()
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST')
+    return res.status(405).end()
+  }
+  if (req.method === 'POST' && req.headers['x-requested-with'] !== 'storefront') return res.status(403).end()
+  const { id } = req.query
+  if (!validOrderId(id)) return res.status(400).end()
+
+  const headers: Record<string, string> = { accept: 'application/json' }
+  const guestSession = readGuestOrderSession(req, store, id)
+  if (guestSession) headers[guestOrderSessionHeader] = guestSession
+  else if (req.headers.authorization) headers.authorization = req.headers.authorization
+  else return res.status(401).json({ error: 'Order session required' })
+
+  try {
+    const base = store.coreBase('http://localhost:8080/api/v1/')
+    const url = new URL(`orders/${encodeURIComponent(id)}/checkout/payment`, base.endsWith('/') ? base : base + '/')
+    const upstream = await store.fetchCore(url.toString(), { method: req.method, headers, cache: 'no-store' })
+    res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json')
+    return res.status(upstream.status).send(await upstream.text())
+  } catch {
+    return res.status(502).json({ error: 'Core API unavailable' })
+  }
+})

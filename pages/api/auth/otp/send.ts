@@ -1,6 +1,6 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
@@ -11,7 +11,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'Invalid email' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false)
   const baseUrl = coreApiBase.endsWith('/') ? coreApiBase : coreApiBase + '/'
   // Используем URL конструктор для правильного формирования пути
   // Согласно контракту: POST /auth/signup отправляет OTP (пароль опционален)
@@ -20,7 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     // Проксируем запрос отправки OTP в Core API через /auth/signup
     // Пароль не требуется для OTP режима
-    const response = await fetch(upstreamUrl, {
+    const response = await store.fetchCore(upstreamUrl, {
       method: 'POST',
       headers: { 
         'Content-Type': 'application/json',
@@ -42,4 +42,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('OTP send error:', error)
     res.status(500).json({ error: 'Failed to send OTP' })
   }
-}
+})

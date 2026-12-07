@@ -1,4 +1,4 @@
-import { AddressSuggestion } from './AddressAutocompleteInput'
+import type { AddressSuggestion } from '../components/AddressAutocompleteInput'
 
 const META_KEYS = ['fias_id', 'kladr_id', 'geo_lat', 'geo_lon'] as const
 

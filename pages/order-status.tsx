@@ -1,5 +1,18 @@
+import { formatSaleAmount } from '../lib/sale-terms'
+import { getSession } from '../lib/session'
 import { useEffect, useState } from 'react'
 import Header from '../components/Header'
+
+type Receipt = { id: string; version: string; seller: string; total: number }
+
+function sessionStorageReceipt(id: string): Receipt | undefined {
+  try {
+    const saved = sessionStorage.getItem(`sale-terms:order:${id}`)
+    if (saved) return { ...JSON.parse(saved), id }
+  } catch {
+    // Order status can still be fetched without browser storage.
+  }
+}
 
 type Order = { id: string; status?: string; total?: number }
 const TERMINAL_STATUSES = new Set(['paid', 'fulfilled', 'failed', 'cancelled', 'canceled', 'completed'])
@@ -8,19 +21,28 @@ export default function OrderStatusPage() {
   const [id, setId] = useState('')
   const [order, setOrder] = useState<Order | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [receipt, setReceipt] = useState<Receipt>()
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     const usp = new URLSearchParams(window.location.search)
     const oid = usp.get('id') || ''
-    if (oid) { setId(oid); void fetchOrder(oid) }
+    if (oid) {
+      setId(oid)
+      const saved = sessionStorageReceipt(oid)
+      setReceipt(saved)
+      if (getSession()?.token || !saved) void fetchOrder(oid)
+    }
   }, [])
 
   async function fetchOrder(orderId: string) {
     setLoading(true); setError(null)
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`)
+      const token = getSession()?.token
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      })
       const text = await res.text()
       let json: any = null
       try { json = JSON.parse(text) } catch {}
@@ -57,6 +79,14 @@ export default function OrderStatusPage() {
             }}>Скопировать ссылку</button>
           )}
         </div>
+        {receipt?.id === id && (
+          <section>
+            <h2>Заказ №{receipt.id} принят</h2>
+            <p>Продавец {receipt.seller}</p>
+            <p>Сумма {formatSaleAmount(receipt.total)}</p>
+            <p>Принята версия условий {receipt.version}</p>
+          </section>
+        )}
         {loading && <p>Загрузка...</p>}
         {error && <p style={{ color:'#b00' }}>{error}</p>}
         {order && (

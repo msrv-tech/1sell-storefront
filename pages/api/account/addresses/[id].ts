@@ -1,12 +1,8 @@
+import { withStore, type StoreApi } from '../../../../lib/server/store-api'
 import type { NextApiRequest, NextApiResponse } from 'next'
 
-const CORE_API_BASE_URL =
-  process.env.CORE_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_CORE_API_BASE_URL ||
-  'http://localhost:8080'
-
-const resolveCoreUrl = (path: string) => {
-  const base = CORE_API_BASE_URL.endsWith('/') ? CORE_API_BASE_URL.slice(0, -1) : CORE_API_BASE_URL
+const resolveCoreUrl = (store: StoreApi, path: string) => {
+  const base = store.coreBase('http://localhost:8080').replace(/\/$/, '')
   return `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
@@ -38,12 +34,13 @@ const mergeHeaders = (base: Headers, extra?: HeadersInit): Headers => {
 const forward = async (
   req: NextApiRequest,
   res: NextApiResponse,
+  store: StoreApi,
   path: string,
   init: RequestInit = {}
 ) => {
   try {
     const headers = mergeHeaders(buildHeaders(req), init.headers)
-    const response = await fetch(resolveCoreUrl(path), {
+    const response = await store.fetchCore(resolveCoreUrl(store, path), {
       ...init,
       headers,
     })
@@ -64,7 +61,7 @@ const forward = async (
   }
 }
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   const { id } = req.query
   if (typeof id !== 'string' || !id) {
     return res.status(400).json({ error: 'Address id is required' })
@@ -73,7 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const path = `/account/addresses/${encodeURIComponent(id)}`
 
   if (req.method === 'PATCH') {
-    return forward(req, res, path, {
+    return forward(req, res, store, path, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(req.body ?? {}),
@@ -81,11 +78,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'DELETE') {
-    return forward(req, res, path, {
+    return forward(req, res, store, path, {
       method: 'DELETE',
     })
   }
 
   res.setHeader('Allow', 'PATCH,DELETE')
   return res.status(405).json({ error: 'Method Not Allowed' })
-}
+})

@@ -1,12 +1,13 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   const returnUrl = typeof req.query.return === 'string' ? req.query.return : '/account'
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false).replace(/\/$/, '')
+  const authBase = store.hostname ? coreApiBase : coreApiBase + '/api'
   
   try {
     // Проксируем OAuth start запрос в Core API
-    const response = await fetch(`${coreApiBase}/api/auth/vk/start`, {
+    const response = await store.fetchCore(`${authBase}/auth/vk/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ return_url: returnUrl })
@@ -30,4 +31,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('VK OAuth start error:', error)
     res.status(500).json({ error: 'Internal server error' })
   }
-}
+})

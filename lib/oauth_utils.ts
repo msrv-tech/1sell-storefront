@@ -304,13 +304,15 @@ export function validateOAuthState(state: OAuthState, maxAge: number = 600000): 
 export async function fetchUserData(
   provider: string, 
   code: string, 
-  redirectUri: string
+  redirectUri: string,
+  fetchCore: (url: string, init?: RequestInit) => Promise<Response> = fetch,
+  versionedCoreBase?: string,
 ): Promise<{ email: string; name: string; provider: string } | null> {
   try {
-    const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+    const authBase = versionedCoreBase ?? `${process.env.CORE_API_BASE_URL || 'http://localhost:8080'}/api`
     
     // Проксируем OAuth callback в Core API
-    const response = await fetch(`${coreApiBase}/api/auth/oauth/callback`, {
+    const response = await fetchCore(`${authBase}/auth/oauth/callback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -343,7 +345,9 @@ export async function handleOAuthCallback(
   provider: string,
   code: string,
   state: string,
-  origin: string
+  origin: string,
+  fetchCore?: (url: string, init?: RequestInit) => Promise<Response>,
+  versionedCoreBase?: string,
 ): Promise<{
   success: boolean
   user?: { email: string; name: string; provider: string }
@@ -370,7 +374,7 @@ export async function handleOAuthCallback(
 
     // Получаем данные пользователя
     const redirectUri = `${origin}/api/auth/${provider}/callback`
-    const userData = await fetchUserData(provider, code, redirectUri)
+    const userData = await fetchUserData(provider, code, redirectUri, fetchCore, versionedCoreBase)
 
     if (!userData) {
       return {

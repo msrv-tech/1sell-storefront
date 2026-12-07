@@ -1,9 +1,7 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800');
-  
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+export default withStore(async (req, res, store) => {
+  const base = store.coreBase("http://localhost:8080/");
   const coreBase = base.endsWith("/") ? base : base + "/";
   
   const buildUrl = (suffix: string) => {
@@ -20,7 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   };
 
   try {
-    const upstream = await fetch(buildUrl("catalog/categories").toString(), { 
+    const upstream = await store.fetchCore(buildUrl("catalog/categories").toString(), {
       headers: { accept: "application/json" } 
     });
     
@@ -29,6 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     
     const data = await upstream.json();
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800');
     res.status(200).json(data);
   } catch (error) {
     console.error('Categories API error:', error);
@@ -39,4 +38,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: 'Unable to fetch categories from core API'
     });
   }
-}
+}, { publicData: true })

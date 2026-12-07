@@ -1,5 +1,5 @@
-import type { NextApiRequest, NextApiResponse } from "next";
-import fetch from 'cross-fetch';
+import { withStore } from '../../../../lib/server/store-api'
+import legacyFetch from 'cross-fetch';
 
 /**
  * Cart Items API proxy to Core with cookie-first approach
@@ -13,10 +13,10 @@ import fetch from 'cross-fetch';
  * - Idempotency-Key для POST
  * - Обработку ошибок 401/403/409/422
  */
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   res.setHeader('Cache-Control', 'no-store');
   
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
+  const base = store.coreBase('');
   const upstreamUrl = base.replace(/\/$/, '') + '/cart/items';
 
   if (!base) {
@@ -97,7 +97,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // If-Match передается в теле запроса согласно OAS
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       method: 'POST',
       headers,
       body: JSON.stringify(bodyObj),
@@ -115,7 +115,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (status === 404) {
       res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
       const retryUrl = new URL(upstreamUrl);
-      const retryUpstream = await fetch(retryUrl.toString(), {
+      const retryUpstream = await store.fetchCore(retryUrl.toString(), {
         method: 'POST',
         headers,
         body: JSON.stringify(bodyObj),
@@ -158,11 +158,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Cart items API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}
+}, { legacyFetch })
 
 // Отключаем встроенный bodyParser, чтобы принимать и разбирать сырое тело самостоятельно
 export const config = {
   api: {
     bodyParser: false,
   },
-};
+}

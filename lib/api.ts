@@ -1,3 +1,4 @@
+import { readAcceptedSaleTermsVersion } from "./sale-terms";
 import { withRetry } from './retry-utils';
 import { z } from "zod";
 import fetch from "cross-fetch";
@@ -22,7 +23,7 @@ export const productSchema = z
         images: z.array(z.string()).optional(),
         // Новое поле primary_image_url из медиа-системы
         primary_image_url: z.string().optional().nullable(),
-        attributes: z.record(z.any()).optional(),
+        attributes: z.record(z.string(), z.any()).optional(),
         // Бэкенд иногда присылает null — допускаем
         updated_at: z.string().optional().nullable(),
         // Новое поле min_price из контракта 0.1.8
@@ -73,7 +74,7 @@ export const offerSchema = z
           platform: z.enum(['youtube', 'vimeo', 'direct']).optional(),
         })).optional(),
         // Атрибуты оффера для фильтрации
-        attributes: z.record(z.any()).optional().nullable(),
+        attributes: z.record(z.string(), z.any()).optional().nullable(),
       })
       .passthrough();
 
@@ -113,7 +114,7 @@ export const facetBucketSchema = z.object({
 });
 
 export const facetsSchema = z.object({
-  facets: z.record(z.array(facetBucketSchema)),
+  facets: z.record(z.string(), z.array(facetBucketSchema)),
 });
 
 export type FacetBucket = z.infer<typeof facetBucketSchema>;
@@ -148,18 +149,19 @@ const BASE_URL = typeof window === "undefined"
 const cache = new Map<string, { ts: number; data: unknown }>();
 const TTL_MS = process.env.NODE_ENV === 'test' ? 0 : 30_000;
 
-function cacheKey(path: string, params: Record<string, string | undefined>): string {
+function cacheKey(path: string, params: Record<string, string | undefined>) {
+  if (typeof window === "undefined") return null;
   const usp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") usp.set(k, v);
   }
-  return `${path}?${usp.toString()}`;
+  return `${window.location.origin}${path}?${usp.toString()}`;
 }
 
 async function getJson<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
   const key = cacheKey(path, params);
   const now = Date.now();
-  const cached = cache.get(key);
+  const cached = key ? cache.get(key) : undefined;
   if (TTL_MS > 0 && cached && now - cached.ts < TTL_MS) {
     return cached.data as T;
   }
@@ -177,7 +179,7 @@ async function getJson<T>(path: string, params: Record<string, string | undefine
     throw new Error(`Request failed ${res.status}`);
   }
   const data = (await res.json()) as unknown;
-  if (TTL_MS > 0) {
+  if (key && TTL_MS > 0) {
     cache.set(key, { ts: now, data });
   }
   return data as T;
@@ -341,8 +343,8 @@ const CACHE_TTL = 60 * 1000; // 60 секунд
 
 // API функции для PDP (Product Detail Page) - обновлено для контракта 0.1.28
 export async function getProduct(productId: string): Promise<Product> {
-  const cacheKey = `product:${productId}`;
-  const cached = pdpCache.get(cacheKey);
+  const key = cacheKey(`/catalog/products/${productId}`, {});
+  const cached = key ? pdpCache.get(key) : undefined;
   
   // Проверяем кэш
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
@@ -366,7 +368,7 @@ export async function getProduct(productId: string): Promise<Product> {
     const product = await withRetry(fetchProduct, { maxRetries: 3 });
     
     // Кэшируем результат
-    pdpCache.set(cacheKey, {
+    if (key) pdpCache.set(key, {
       data: product,
       timestamp: Date.now(),
       updatedAt: product.updated_at || undefined
@@ -384,8 +386,8 @@ export async function getProduct(productId: string): Promise<Product> {
 }
 
 export async function getProductOffers(productId: string): Promise<Offer[]> {
-  const cacheKey = `offers:${productId}`;
-  const cached = pdpCache.get(cacheKey);
+  const key = cacheKey("/catalog/offers", { product_id: productId });
+  const cached = key ? pdpCache.get(key) : undefined;
   
   // Проверяем кэш
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
@@ -413,7 +415,7 @@ export async function getProductOffers(productId: string): Promise<Offer[]> {
     const offers = await withRetry(fetchOffers, { maxRetries: 3 });
     
     // Кэшируем результат
-    pdpCache.set(cacheKey, {
+    if (key) pdpCache.set(key, {
       data: offers,
       timestamp: Date.now()
     });
@@ -430,8 +432,8 @@ export async function getProductOffers(productId: string): Promise<Offer[]> {
 }
 
 export async function getProductReviews(productId: string, cursor?: string): Promise<ReviewsResponse> {
-  const cacheKey = `reviews:${productId}:${cursor || 'initial'}`;
-  const cached = pdpCache.get(cacheKey);
+  const key = cacheKey(`/catalog/products/${productId}/reviews`, { cursor });
+  const cached = key ? pdpCache.get(key) : undefined;
   
   // Проверяем кэш
   if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
@@ -459,7 +461,7 @@ export async function getProductReviews(productId: string, cursor?: string): Pro
     const reviews = await withRetry(fetchReviews, { maxRetries: 3 });
     
     // Кэшируем результат
-    pdpCache.set(cacheKey, {
+    if (key) pdpCache.set(key, {
       data: reviews,
       timestamp: Date.now()
     });
@@ -475,7 +477,7 @@ export async function getProductReviews(productId: string, cursor?: string): Pro
   }
 }
 
-async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest): Promise<TResponse> {
+async function postJson<TRequest extends Record<string, unknown>, TResponse>(path: string, body: TRequest, onResponse?: (headers: Headers) => void): Promise<TResponse> {
   const isBrowser = typeof window !== "undefined";
   const serverPath = path.replace(/^\//, "");
   const url = isBrowser ? new URL(`/api${path}`, window.location.origin) : new URL(serverPath, BASE_URL);
@@ -490,13 +492,18 @@ async function postJson<TRequest extends Record<string, unknown>, TResponse>(pat
   if (!res.ok) {
     throw new Error(`Request failed ${res.status}`);
   }
+  onResponse?.(res.headers);
   return (await res.json()) as TResponse;
 }
 
-export async function createOrder(payload: { items: Array<Record<string, unknown>> }): Promise<Order> {
-  const data = await postJson<Parameters<typeof createOrder>[0], unknown>("/orders", payload);
+export async function createOrder(payload: { items: Array<Record<string, unknown>> }, onAcceptedVersion?: (version: string) => void): Promise<Order> {
+  let acceptedVersion: string | undefined;
+  const data = await postJson<Parameters<typeof createOrder>[0], unknown>("/orders", payload, headers => {
+    acceptedVersion = readAcceptedSaleTermsVersion(headers);
+  });
   const parsed = orderSchema.safeParse(data);
   if (!parsed.success) throw new Error("Invalid Order payload");
+  if (acceptedVersion) onAcceptedVersion?.(acceptedVersion);
   return parsed.data;
 }
 

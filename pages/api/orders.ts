@@ -1,24 +1,61 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { guestOrderSessionHeader, readGuestOrderSession, saveGuestOrderSession, validOrderId } from '../../lib/server/guest-order-session'
+import { withStore } from '../../lib/server/store-api'
+import { acceptsTerms, storeSaleTerms } from "../../lib/server/sale-terms";
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+export default withStore(async (req, res, store) => {
+  const policy = req.method === "POST" ? await storeSaleTerms(store) : null;
+  const base = store.coreBase(policy?.required ? "http://localhost:8080/api/v1/" : "http://localhost:8080/");
   const coreBase = base.endsWith("/") ? base : base + "/";
   const url = new URL("orders", coreBase); // preserve base path (/api/v1/)
+  const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
+  if (store.hostname && req.headers.authorization) headers.authorization = req.headers.authorization;
+  let body = req.body;
+  if (req.method === "POST") {
+    const { sale_terms_acceptance: acceptance, ...order } = req.body || {};
+    body = order;
+    if (typeof order.id === "string" && order.id && order.id.length <= 64) {
+      headers["idempotency-key"] = order.id;
+    }
+    if (store.hostname && !req.headers.authorization && validOrderId(order.id)) {
+      const session = readGuestOrderSession(req, store, order.id);
+      if (session) headers[guestOrderSessionHeader] = session;
+    }
+    if (policy?.required) {
+      res.setHeader("Cache-Control", "no-store");
+      if (!acceptsTerms(policy.terms, acceptance) || typeof order.id !== "string" || !order.id || order.id.length > 64) {
+        return res.status(409).json({ error: "Подтвердите действующую версию условий продажи" });
+      }
+      body = { ...order, sale_terms_acceptance: { version: policy.terms.version } };
+      if (!store.hostname) headers["x-tenant-id"] = store.tenantId;
+      if (req.headers.authorization) headers.authorization = req.headers.authorization;
+    }
+  }
   try {
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       method: req.method,
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: req.method === "POST" ? JSON.stringify(req.body || {}) : undefined,
+      headers,
+      body: req.method === "POST" ? JSON.stringify(body || {}) : undefined,
     });
     const text = await upstream.text();
     res.status(upstream.status);
     res.setHeader("content-type", upstream.headers.get("content-type") || "application/json");
+    if (upstream.ok && store.hostname && req.method === "POST") {
+      const createdId: unknown = JSON.parse(text).id;
+      if (validOrderId(createdId)) {
+        const guestSession = upstream.headers.get(guestOrderSessionHeader);
+        if (req.headers.authorization) {
+          saveGuestOrderSession(res, store, createdId, null);
+        } else if (guestSession) {
+          saveGuestOrderSession(res, store, createdId, guestSession);
+        }
+      }
+    }
+    const acceptedVersion = upstream.headers.get("X-Sale-Terms-Version");
+    if (upstream.ok && acceptedVersion) res.setHeader("X-Sale-Terms-Version", acceptedVersion);
     const watermark = upstream.headers.get("x-next-updated-since");
     if (watermark) res.setHeader("x-next-updated-since", watermark);
     res.send(text);
   } catch (e: any) {
     res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });
   }
-}
-
-
+})

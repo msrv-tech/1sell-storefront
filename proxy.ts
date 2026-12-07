@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { resolveStore } from './lib/server/store-domain'
 import { SESSION_COOKIE_NAME, validateSessionToken } from './lib/server/session-token'
 
 function buildLoginUrl(request: NextRequest, pathname: string) {
@@ -8,10 +9,21 @@ function buildLoginUrl(request: NextRequest, pathname: string) {
 }
 
 /**
- * Middleware для обработки аутентификации и авторизации
+ * Proxy для обработки аутентификации и авторизации
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  if (!resolveStore(request.headers?.get('host'))) {
+    return new NextResponse('Unknown storefront', {
+      status: 404,
+      headers: { 'Cache-Control': 'private, no-store' },
+    })
+  }
   const { pathname } = request.nextUrl
+
+  // Buyer and guest data are authorized by Core after the shell loads.
+  if (/^\/(?:agent-checkout\/quotes|orders|guest-orders)\/[^/]+\/?$/.test(pathname)) {
+    return NextResponse.next()
+  }
 
   // Публичные маршруты, которые не требуют аутентификации
   const publicRoutes = [
@@ -20,6 +32,7 @@ export async function middleware(request: NextRequest) {
     '/product',
     '/cart',
     '/checkout',
+    '/order-status',
     '/account',
     '/api/auth',
     '/api/catalog',
@@ -35,6 +48,7 @@ export async function middleware(request: NextRequest) {
     if (route === '/catalog') return pathname.startsWith('/catalog')
     if (route === '/product') return pathname.startsWith('/product')
     if (route === '/cart') return pathname.startsWith('/cart')
+    if (route === '/order-status') return pathname === '/order-status' || pathname === '/order-status/'
     if (route === '/checkout') return pathname.startsWith('/checkout')
     if (route === '/account') return pathname.startsWith('/account')
     if (route === '/api/auth') return pathname.startsWith('/api/auth')

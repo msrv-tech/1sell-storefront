@@ -1,20 +1,46 @@
 import type { GetServerSideProps } from "next";
-import { listCatalogProducts } from "../lib/api";
+import { listCatalogProducts, productSchema, type Product } from "../lib/api";
+import { createStoreApi } from "../lib/server/store-api";
+import { resolveStore } from "../lib/server/store-domain";
 
 export default function SitemapXml() {
   return null;
 }
 
-export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
+  const store = resolveStore(req.headersDistinct?.host ?? req.headers.host);
+  if (!store) return { notFound: true };
+  const api = createStoreApi(store);
+  if (!api) {
+    res.setHeader("Cache-Control", "no-store");
+    res.statusCode = 503;
+    res.end();
+    return { props: {} };
+  }
   try {
-    const site = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-    const prods = await listCatalogProducts({ page: 1, pageSize: 100 });
+    const site = store.hostname
+      ? `https://${store.hostname}`
+      : (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+    let prods: Product[];
+    if (store.hostname) {
+      const base = api.coreBase("");
+      const url = new URL("catalog/products?page=1&pageSize=100", base.endsWith("/") ? base : `${base}/`);
+      const response = await api.fetchCore(url.toString(), { headers: { accept: "application/json" } });
+      if (!response.ok) throw new Error(`Core catalog returned ${response.status}`);
+      prods = productSchema.array().parse(await response.json());
+      res.setHeader("Vary", "Host");
+    } else {
+      prods = await listCatalogProducts({ page: 1, pageSize: 100 });
+    }
     const urls = [
       `${site}/`,
       `${site}/account`,
       `${site}/checkout`,
       `${site}/orders`,
-      ...prods.map((p) => `${site}/product/${p.id || p.external_id || ""}`),
+      ...prods.flatMap(({ id, external_id }) => {
+        const key = id || external_id;
+        return key ? [`${site}/product/${encodeURIComponent(key)}`] : [];
+      }),
     ];
     const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -29,6 +55,7 @@ ${urls
     res.end();
   } catch (error) {
     console.error("Error generating sitemap:", error);
+    res.setHeader("Cache-Control", "no-store");
     res.statusCode = 500;
     res.end();
   }

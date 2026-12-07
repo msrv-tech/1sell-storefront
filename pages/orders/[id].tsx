@@ -1,13 +1,15 @@
 import type { GetServerSideProps } from 'next'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/router'
+import { buyerFetch, buyerLoginHref, useBuyerToken } from '../../lib/buyer-session'
 
-type Order = { id: string; status?: string; total?: number; items?: Array<{ sku?: string; offer_id?: string; qty?: number; price?: number }> }
+type Order = { id: string; status?: string; total?: number | null; currency?: string | null; payment_status?: string | null; payment_url?: string | null; items?: Array<{ sku?: string; offer_id?: string; qty?: number; price?: number }> }
 
-type Props = { order: Order | null }
+type Props = { id: string }
 
 import { useCart } from '../../lib/cart_context'
 
-export default function OrderDetailsPage({ order }: Props) {
+function OrderDetails({ order, token }: { order: Order; token: string | null }) {
   const { add } = useCart()
   const [currentOrder, setCurrentOrder] = useState(order)
   const [isCancelling, setIsCancelling] = useState(false)
@@ -18,14 +20,14 @@ export default function OrderDetailsPage({ order }: Props) {
 
   const handleCancel = useCallback(async () => {
     const baseOrder = currentOrder
-    if (!baseOrder) return
+    if (!token) return
 
     setIsCancelling(true)
     setCancelError(null)
     setCancelMessage(null)
 
     try {
-      const cancelResponse = await fetch(`/api/orders/${baseOrder.id}/cancel`, { method: 'POST' })
+      const cancelResponse = await buyerFetch(`/api/orders/${encodeURIComponent(baseOrder.id)}/cancel`, token, { method: 'POST' })
       const cancelText = await cancelResponse.text()
       let cancelPayload: any = null
 
@@ -44,7 +46,7 @@ export default function OrderDetailsPage({ order }: Props) {
 
       let nextOrder: Order | null = null
       try {
-        const refreshResponse = await fetch(`/api/orders/${baseOrder.id}`)
+        const refreshResponse = await buyerFetch(`/api/orders/${encodeURIComponent(baseOrder.id)}`, token)
         if (refreshResponse.ok) {
           nextOrder = await refreshResponse.json()
         }
@@ -64,21 +66,14 @@ export default function OrderDetailsPage({ order }: Props) {
     } finally {
       setIsCancelling(false)
     }
-  }, [currentOrder])
+  }, [currentOrder, token])
 
-  if (!currentOrder) {
-    return (
-      <div style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
-        <h1>Заказ</h1>
-        <p>Не найден.</p>
-        <a href="/account#tab=orders"><button>К заказам</button></a>
-      </div>
-    )
-  }
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
       <h1>Заказ #{currentOrder.id}</h1>
-      <div style={{ marginBottom: 12, color: '#555' }}>Статус: {currentOrder.status || '—'}; Сумма: {currentOrder.total ?? '—'}</div>
+      <div style={{ marginBottom: 12, color: '#555' }}>Статус: {currentOrder.status || '—'}; Сумма: {currentOrder.total ?? '—'} {currentOrder.currency}</div>
+      <p>Статус платежа: {currentOrder.payment_status ?? '—'}</p>
+      {currentOrder.payment_url && <a href={currentOrder.payment_url}>Перейти к оплате</a>}
       {cancelMessage && (
         <div style={{ marginBottom: 8, color: '#1a7f37' }}>{cancelMessage}</div>
       )}
@@ -86,9 +81,9 @@ export default function OrderDetailsPage({ order }: Props) {
         <div style={{ marginBottom: 8, color: '#b42318' }}>{cancelError}</div>
       )}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        <button onClick={handleCancel} disabled={isCancelling}>
+        {token && <button onClick={handleCancel} disabled={isCancelling}>
           {isCancelling ? 'Отмена…' : 'Отменить'}
-        </button>
+        </button>}
         <button onClick={() => {
           for (const it of items) {
             const id = (it.sku || it.offer_id || '') as string
@@ -111,17 +106,59 @@ export default function OrderDetailsPage({ order }: Props) {
   )
 }
 
-export const getServerSideProps: GetServerSideProps<Props> = async ({ params, req }) => {
-  const id = typeof params?.id === 'string' ? params.id : ''
-  try {
-    const base = process.env.NEXT_PUBLIC_SITE_URL || `http://${req.headers.host}`
-    const r = await fetch(`${base}/api/orders/${id}`)
-    if (!r.ok) return { props: { order: null } }
-    const order = await r.json()
-    return { props: { order } }
-  } catch {
-    return { props: { order: null } }
-  }
+function LoadOrder({ id, token, guestToken, login }: {
+  id: string; token: string | null; guestToken?: string; login: string
+}) {
+  const [order, setOrder] = useState<Order>()
+  const [status, setStatus] = useState<number>()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      const path = `/api/orders/${encodeURIComponent(id)}`
+      const signal = controller.signal
+      try {
+        const response = guestToken
+          ? await fetch(path + '?' + new URLSearchParams({ token: guestToken }), { cache: 'no-store', signal })
+          : await buyerFetch(path, token!, { signal })
+        if (!response.ok) {
+          if (!signal.aborted) setStatus(response.status)
+          return
+        }
+        const data = await response.json()
+        if (!signal.aborted) setOrder({ ...data, id: data.id ?? data.order_id })
+      } catch {
+        if (!signal.aborted) setStatus(502)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [id, token, guestToken])
+
+  if (order) return <OrderDetails order={order} token={token} />
+  if (status === 401 && !guestToken) return <p>Сессия истекла. <a href={login}>Войдите снова</a>.</p>
+  if (status === 401 || status === 404) return <p>Заказ недоступен.</p>
+  if (status) return <p>Не удалось загрузить заказ.</p>
+  return <p>Загружаем заказ…</p>
 }
 
+export default function OrderDetailsPage({ id }: Props) {
+  const router = useRouter()
+  const token = useBuyerToken()
+  const guestToken = router.query.token
+  const login = buyerLoginHref(`/orders/${encodeURIComponent(id)}`)
+  if (!router.isReady) return <p>Загружаем заказ…</p>
+  if (guestToken !== undefined) {
+    if (typeof guestToken !== 'string' || !guestToken) return <p>Ссылка на заказ недействительна.</p>
+    return <LoadOrder key={JSON.stringify([id, guestToken])} id={id} guestToken={guestToken} token={null} login={login} />
+  }
+  if (token === undefined) return <p>Загружаем заказ…</p>
+  if (token === null) return <p><a href={login}>Войдите</a>, чтобы открыть заказ.</p>
+  return <LoadOrder key={JSON.stringify([id, token])} id={id} token={token} login={login} />
+}
 
+export const getServerSideProps: GetServerSideProps<Props> = async ({ params }) => {
+  const id = params?.id
+  if (typeof id !== 'string' || !id) return { notFound: true }
+  return { props: { id } }
+}

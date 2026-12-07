@@ -1,10 +1,10 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 
 /**
  * Проксирование отмены заказа в Core API.
  * Ожидает POST запрос и пересылает его в Core, возвращая статус и тело ответа.
  */
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
     return res.status(405).json({ error: 'Method Not Allowed' })
@@ -20,7 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const base =
-    process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || 'http://localhost:8080/'
+    store.coreBase('http://localhost:8080/')
   const coreBase = base.endsWith('/') ? base : `${base}/`
   const url = new URL(`orders/${orderId}/cancel`, coreBase)
 
@@ -36,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers['content-type'] = 'application/json'
     }
 
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       method: 'POST',
       headers,
       body: hasBody ? JSON.stringify(req.body) : undefined,
@@ -61,6 +61,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (e: any) {
     return res.status(502).json({ error: 'Bad Gateway', message: String(e?.message || e) })
   }
-}
-
-
+})

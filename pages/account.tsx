@@ -1,8 +1,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { getSession, setSession, Session } from "../lib/session";
-import { listOrdersDelta, Order } from "../lib/api";
+import { getSession, setSession, sessionEventName, Session } from "../lib/session";
+import { buyerFetch, localReturnPath } from "../lib/buyer-session";
+import AgentGrant from "../components/AgentGrant";
 import { useToast } from "../lib/toast";
-import { createOrdersTracker } from "../lib/orders_tracking";
 import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
@@ -282,7 +282,7 @@ function AddressForm({ initial = null, submitLabel, onSubmit, onCancel, busy = f
 
 export default function AccountPage() {
   const [session, setSess] = useState<Session>(null);
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [reauth, setReauth] = useState(false);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [methods, setMethods] = useState<AccountPaymentMethod[]>([]);
   const [pmLast4, setPmLast4] = useState("");
@@ -293,13 +293,18 @@ export default function AccountPage() {
   const [addressMutationId, setAddressMutationId] = useState<string | null>(null);
   const { show } = useToast();
   const [tracking, setTracking] = useState(false);
-  const [tracker] = useState(() => createOrdersTracker(4000));
   const editingAddress = useMemo(() => addresses.find((a) => a.id === editingAddressId) || null, [addresses, editingAddressId]);
-  const { data: lastOrder } = useSWR(session ? '/api/orders/last' : null, async () => {
-    const r = await fetch('/api/orders?limit=1');
-    const arr = await r.json();
-    return Array.isArray(arr) ? arr[0] : null;
-  })
+  const { data: orders, error: ordersError, isLoading: ordersLoading, mutate: reloadOrders } = useSWR(
+    session?.token && !reauth ? ['/api/account/orders?limit=50', session.token] as const : null,
+    async ([path, token]): Promise<Array<{ id: string; status: string; total: number | null; currency: string | null }>> => {
+      const response = await buyerFetch(path, token);
+      if (!response.ok) {
+        throw new Error(response.status === 401 ? 'Сессия истекла. Войдите в кабинет снова.' : 'Не удалось загрузить заказы.');
+      }
+      return response.json();
+    },
+    { refreshInterval: tracking ? 4000 : 0 }
+  );
 
   const requestJson = useCallback(async (input: RequestInfo, init: RequestInit = {}) => {
     const headers = new Headers(init.headers as HeadersInit | undefined);
@@ -474,7 +479,18 @@ export default function AccountPage() {
     requires_action: 'требует действий',
   }), []);
 
-  useEffect(() => { setSess(getSession()); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReauth(params.get('reauth') === '1' && !!localReturnPath(params.get('redirect')));
+    const update = () => setSess(getSession());
+    update();
+    window.addEventListener(sessionEventName, update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener(sessionEventName, update);
+      window.removeEventListener('storage', update);
+    };
+  }, []);
   // OAuth callback via URL param
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -526,14 +542,6 @@ export default function AccountPage() {
   }, [session, show]);
 
 
-  function logout() {
-    setSession(null);
-    setSess(null);
-    setOrders([]);
-    tracker.stop();
-    setTracking(false);
-  }
-
   useEffect(() => {
     const usp = new URLSearchParams(typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '');
     const t = (usp.get('tab') as any) || 'orders';
@@ -545,30 +553,6 @@ export default function AccountPage() {
       window.location.hash = usp.toString();
     }
   }, [tab]);
-
-  async function loadOrders() {
-    const delta = await listOrdersDelta({ limit: 50 });
-    setOrders(delta.orders);
-  }
-
-  function toggleTracking() {
-    if (!tracking) {
-      tracker.start();
-      setTracking(true);
-    } else {
-      tracker.stop();
-      setTracking(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!tracking) return;
-    const id = setInterval(() => {
-      const { orders: all } = tracker.getState();
-      setOrders(all);
-    }, 1500);
-    return () => clearInterval(id);
-  }, [tracking, tracker]);
 
   useEffect(() => {
     if (!session) {
@@ -583,9 +567,12 @@ export default function AccountPage() {
 
   const handleLogin = (newSession: Session) => {
     setSess(newSession);
+    const path = localReturnPath(new URLSearchParams(window.location.search).get('redirect'));
+    if (newSession?.token && path) window.location.replace(path);
+    else setReauth(false);
   };
 
-  if (!session) {
+  if (!session || reauth) {
     return (
       <>
         <Header />
@@ -614,6 +601,7 @@ export default function AccountPage() {
           <h1>Личный кабинет</h1>
         </div>
         <div>Вы вошли как: {session.email}</div>
+        {session.token && <AgentGrant key={session.token} token={session.token} />}
       <nav style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <button onClick={() => setTab('orders')} aria-pressed={tab==='orders'}>Заказы</button>
         <button onClick={() => setTab('addresses')} aria-pressed={tab==='addresses'}>Адреса</button>
@@ -623,13 +611,16 @@ export default function AccountPage() {
       {tab === 'orders' && (
         <div>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-            <button onClick={loadOrders}>Загрузить заказы</button>
-            <button onClick={toggleTracking}>{tracking ? "Остановить трекинг" : "Включить трекинг"}</button>
+            <button onClick={() => { void reloadOrders(); }} disabled={!session.token || ordersLoading}>Загрузить заказы</button>
+            <button onClick={() => setTracking(!tracking)}>{tracking ? "Остановить трекинг" : "Включить трекинг"}</button>
           </div>
+          {ordersLoading && <p>Загружаем заказы…</p>}
+          {ordersError && <p role="status">{ordersError.message}</p>}
+          {orders?.length === 0 && !ordersError && <p>У вас пока нет заказов.</p>}
           <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
-            {orders.map((o) => (
+            {!ordersError && orders?.map((o) => (
               <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
-                <a href={`/orders/${o.id}`} style={{ textDecoration: 'none' }}>#{o.id}</a> — {o.status} — {o.total}
+                <a href={`/orders/${encodeURIComponent(o.id)}`} style={{ textDecoration: 'none' }}>#{o.id}</a> — {o.status} — {o.total ?? '—'} {o.currency}
               </li>
             ))}
           </ul>
@@ -830,13 +821,6 @@ export default function AccountPage() {
         ))}
       </ul>
       </>)}
-      <ul style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
-        {orders.map((o) => (
-          <li key={o.id} style={{ borderBottom: "1px solid #eee", padding: 8 }}>
-            #{o.id} — {o.status} — {o.total}
-          </li>
-        ))}
-      </ul>
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sf-cache-v1';
+const CACHE_NAME = 'sf-cache-v3';
 const PRECACHE = [
   '/',
   '/offline.html',
@@ -20,19 +20,25 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   // Network-first for pages, fallback to offline
-  if (url.origin === location.origin && (url.pathname === '/' || url.pathname.startsWith('/product') || url.pathname.startsWith('/checkout') || url.pathname.startsWith('/account'))) {
+  if (url.pathname === '/' || url.pathname.startsWith('/product/')) {
     event.respondWith(
       fetch(request).then((res) => {
+        if (!res.ok || /private|no-store/i.test(res.headers.get('Cache-Control') || '')) return res;
         const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(request, copy)); return res;
       }).catch(() => caches.match(request).then((cached) => cached || caches.match('/offline.html')))
     );
     return;
   }
   // Cache-first for static assets
-  if (url.origin === location.origin && (url.pathname.startsWith('/_next') || url.pathname.startsWith('/icons') || url.pathname.endsWith('.png'))) {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/') ||
+      (request.destination === 'image' && url.pathname.endsWith('.png'))) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((res) => { const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(request, copy)); return res; }))
+      caches.match(request).then((cached) => cached || fetch(request).then((res) => {
+        if (!res.ok || /private|no-store/i.test(res.headers.get('Cache-Control') || '')) return res;
+        const copy = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(request, copy)); return res;
+      }))
     );
   }
 });

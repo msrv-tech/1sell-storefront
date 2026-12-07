@@ -40,7 +40,7 @@ function atobPolyfill(input: string): string {
   throw new Error('Base64 decode недоступно в текущей среде')
 }
 
-function base64UrlToUint8Array(segment: string): Uint8Array {
+function base64UrlToUint8Array(segment: string) {
   const normalized = segment.replace(/-/g, '+').replace(/_/g, '/')
   const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
   const binary = atobPolyfill(padded)

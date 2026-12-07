@@ -1,11 +1,11 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false)
 
   try {
     // Если CORE_API_BASE_URL уже содержит /api/v1, используем путь без префикса
@@ -15,7 +15,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       : `${baseUrl}/api/v1/meta/address-config`
     
     // Получаем конфигурацию адреса из Core API
-    const response = await fetch(url, {
+    const response = await store.fetchCore(url, {
       method: 'GET',
       headers: { 
         'Accept': 'application/json',
@@ -37,5 +37,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Meta address-config error:', error)
     return res.status(503).json({ error: 'Core API unavailable' })
   }
-}
-
+}, { publicData: true })

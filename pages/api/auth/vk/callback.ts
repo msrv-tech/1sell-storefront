@@ -1,7 +1,7 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 import { handleOAuthCallback, createOAuthRedirectUrl } from '../../../../lib/oauth_utils'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   const { code, state, error } = req.query
   const origin = req.headers.origin || 'http://localhost:3000'
   
@@ -36,7 +36,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'vk',
       code as string,
       state as string,
-      origin
+      origin,
+      store.fetchCore,
+      store.hostname ? store.coreBase('').replace(/\/$/, '') : undefined
     )
     
     if (!result.success) {
@@ -55,4 +57,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('VK OAuth callback error:', error)
     res.redirect('/account?error=oauth_failed')
   }
-}
+})

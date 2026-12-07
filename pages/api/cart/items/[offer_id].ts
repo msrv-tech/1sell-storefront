@@ -1,5 +1,5 @@
-import type { NextApiRequest, NextApiResponse } from "next";
-import fetch from 'cross-fetch';
+import { withStore } from '../../../../lib/server/store-api'
+import legacyFetch from 'cross-fetch';
 
 /**
  * Cart Item API proxy to Core
@@ -11,7 +11,7 @@ import fetch from 'cross-fetch';
  * - If-Match через тело запроса (if_match) для PATCH
  * - Обработку ошибок 401/403/409/422
  */
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   res.setHeader('Cache-Control', 'no-store');
   
   const { offer_id } = req.query;
@@ -20,7 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'offer_id required' });
   }
 
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
+  const base = store.coreBase('');
   const upstreamUrl = base.replace(/\/$/, '') + `/cart/items/${encodeURIComponent(offer_id)}`;
 
   if (!base) {
@@ -64,7 +64,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       headers['Authorization'] = String(req.headers.authorization);
     }
 
-    const upstream = await fetch(url.toString(), {
+    const upstream = await store.fetchCore(url.toString(), {
       method: req.method,
       headers,
       // If-Match для PATCH передается в теле согласно OAS
@@ -104,5 +104,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Cart item API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}
-
+}, { legacyFetch })

@@ -1,14 +1,13 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { withStore } from '../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'GET') {
     res.setHeader('Allow', ['GET']);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
 
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+  const base = store.coreBase("http://localhost:8080/");
   const coreBase = base.endsWith("/") ? base : base + "/";
 
   const { id } = req.query;
@@ -17,7 +16,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const upstream = await fetch(`${coreBase}catalog/products/${id}`, {
+    const upstream = await store.fetchCore(`${coreBase}catalog/products/${id}`, {
       headers: { accept: "application/json" }
     });
 
@@ -29,6 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const data = await upstream.json();
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=300');
     res.status(200).json(data);
   } catch (error) {
     console.error('Product API error:', error);
@@ -38,4 +38,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       message: 'Unable to fetch product from core API'
     });
   }
-}
+}, { publicData: true })

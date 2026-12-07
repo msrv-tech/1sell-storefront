@@ -1,0 +1,234 @@
+/** @jest-environment jsdom */
+import { act } from 'react'
+import { createRoot, Root } from 'react-dom/client'
+import AgentGrant from '../components/AgentGrant'
+import QuotePage from '../pages/agent-checkout/quotes/[id]'
+import OrderDetailsPage from '../pages/orders/[id]'
+import { localReturnPath } from '../lib/buyer-session'
+import { setSession } from '../lib/session'
+
+jest.mock('../components/Header', () => () => null)
+jest.mock('../lib/cart_context', () => ({ useCart: () => ({ add: jest.fn() }) }))
+const mockRouter = { isReady: true, query: {} as { token?: string } }
+jest.mock('next/router', () => ({ useRouter: () => mockRouter }))
+
+const quoteEndpoint = '/api/agent-checkout/quotes/quote-1'
+const purchaseEndpoint = quoteEndpoint + '/purchase'
+const buyer = { email: 'buyer@example.test', token: 'opaque-core-buyer-token' }
+const quote = {
+  tenant_id: 'demo-shop',
+  items: [{ offer_id: 'offer-1', sku: 'SKU-1', qty: '2', unit_price: '110.00', total: '220.00' }],
+  subtotal: '220.00',
+  discount: '10.00',
+  delivery: '0.00',
+  fees: '5.00',
+  total: '215.00',
+  currency: 'RUB',
+  expires_at: '',
+  status: 'pending',
+}
+
+const jsonResponse = (status: number, data: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => data,
+})
+
+describe('Покупка через агента', () => {
+  let container: HTMLDivElement
+  let root: Root
+  const fetchMock = jest.fn()
+  const originalFetch = globalThis.fetch
+  const reactEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+
+  beforeEach(() => {
+    reactEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+    globalThis.fetch = fetchMock
+    fetchMock.mockReset()
+    mockRouter.query = {}
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    setSession(buyer)
+    quote.expires_at = new Date(Date.now() + 60_000).toISOString()
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    setSession(null)
+    globalThis.fetch = originalFetch
+    delete reactEnvironment.IS_REACT_ACT_ENVIRONMENT
+  })
+
+  it('выдаёт токен агента через сессию покупателя и показывает срок', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, {
+      agent_token: 'agent_temporary',
+      tenant_id: 'demo-shop',
+      expires_at: quote.expires_at,
+    }))
+    await act(async () => root.render(<AgentGrant token={buyer.token} />))
+    await act(async () => container.querySelector('button')!.click())
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/agent-checkout/grants', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { authorization: `Bearer ${buyer.token}` },
+    })
+    expect(container.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('agent_temporary')
+    expect(container.textContent).toContain('до 15 минут')
+    expect(container.textContent).toContain(new Date(quote.expires_at).toLocaleString('ru-RU'))
+    expect(JSON.stringify(localStorage)).not.toContain('agent_temporary')
+    expect(window.location.href).not.toContain('agent_temporary')
+  })
+
+  it('передаёт лимит при выдаче и отзывает поручение покупателя', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(201, {
+      id: 'grant-1', agent_token: 'agent_temporary', tenant_id: 'demo-shop', expires_at: quote.expires_at,
+    })).mockResolvedValueOnce(jsonResponse(204, null))
+    await act(async () => root.render(<AgentGrant token={buyer.token} />))
+    container.querySelector<HTMLInputElement>('input[name="max_amount"]')!.value = '1500,50'
+    await act(async () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/agent-checkout/grants', {
+      method: 'POST', cache: 'no-store',
+      headers: { authorization: `Bearer ${buyer.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ max_amount: '1500.50', currency: 'RUB' }),
+    })
+    expect(container.textContent).toContain('1500.50 RUB')
+    await act(async () => container.querySelector<HTMLButtonElement>('button[type="button"]')!.click())
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/agent-checkout/grants/grant-1/revoke', {
+      method: 'POST', cache: 'no-store', headers: { authorization: `Bearer ${buyer.token}` },
+    })
+    expect(container.querySelector('input[readonly]')).toBeNull()
+    expect(container.textContent).toContain('Поручение отозвано.')
+  })
+
+  it('отображает условия и отправляет только подтверждение', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, quote))
+      .mockResolvedValueOnce(jsonResponse(200, { ...quote, status: 'confirmed' }))
+      .mockResolvedValueOnce(jsonResponse(404, { error: { code: 'purchase_not_found' } }))
+    await act(async () => root.render(<QuotePage id="quote-1" />))
+    const button = container.querySelector('button')!
+    expect(button.textContent).toBe('Подтвердить покупку на 215.00 RUB')
+    expect(container.textContent).toContain('demo-shop')
+    expect(container.textContent).toContain('SKU-1 · 2 × 110.00 RUB')
+    expect(container.textContent).toContain('Скидка10.00 RUB')
+    expect(container.textContent).toContain('Сборы5.00 RUB')
+    await act(async () => button.click())
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([quoteEndpoint, quoteEndpoint + '/confirm', purchaseEndpoint])
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({
+      method: 'POST',
+      headers: { authorization: `Bearer ${buyer.token}` },
+    })
+    expect(container.textContent).toContain('Покупка подтверждена')
+    expect(container.textContent).toContain('Ожидаем, когда агент оформит заказ.')
+    expect(container.querySelector('button')?.textContent).toBe('Обновить статус')
+  })
+
+  it('открывает HTTPS-форму провайдера и сверяет оплату повторным GET', async () => {
+    window.history.replaceState(null, '', '/agent-checkout/quotes/quote-1?status=succeeded')
+    const redirectUrl = 'https://provider.example.test/pay/123'
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { ...quote, status: 'confirmed' }))
+      .mockResolvedValueOnce(jsonResponse(200, {
+        order_id: 'order-1', payment_status: 'requires_action',
+        next_action: { type: 'redirect', redirect_url: redirectUrl },
+      }))
+      .mockResolvedValueOnce(jsonResponse(200, {
+        order_id: 'order-1', payment_status: 'succeeded', next_action: null,
+      }))
+    try {
+      await act(async () => root.render(<QuotePage id="quote-1" />))
+      const redirect = container.querySelector<HTMLAnchorElement>('a[target="_blank"]')
+      expect(redirect?.href).toBe(redirectUrl)
+      expect(redirect?.rel).toBe('noopener noreferrer')
+      expect(container.textContent).not.toContain('Оплата подтверждена')
+      await act(async () => container.querySelector('button')!.click())
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([quoteEndpoint, purchaseEndpoint, purchaseEndpoint])
+      for (const [, options] of fetchMock.mock.calls.slice(1)) {
+        expect(options).toMatchObject({
+          method: 'GET', cache: 'no-store', headers: { authorization: `Bearer ${buyer.token}` },
+        })
+      }
+      expect(container.textContent).toContain('Оплата подтверждена')
+      expect(container.querySelector('a[target="_blank"]')).toBeNull()
+      expect(container.querySelector('a')?.getAttribute('href')).toBe('/orders/order-1')
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('читает результат после истечения расчёта и скрывает HTTP-ссылку', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(410, {}))
+      .mockResolvedValueOnce(jsonResponse(200, {
+        order_id: 'order-dev', payment_status: 'requires_action',
+        next_action: { type: 'redirect', redirect_url: 'http://localhost/dev-payment' },
+      }))
+    await act(async () => root.render(<QuotePage id="quote-1" />))
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([quoteEndpoint, purchaseEndpoint])
+    expect(container.textContent).toContain('Срок действия расчёта истёк')
+    expect(container.querySelector('a[target="_blank"]')).toBeNull()
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/orders/order-dev')
+  })
+
+  it('скрывает условия после отказа Core для другой сессии', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, quote))
+      .mockResolvedValueOnce(jsonResponse(404, { error: { code: 'quote_not_found' } }))
+    await act(async () => root.render(<QuotePage id="quote-1" />))
+    const foreign = { email: 'foreign@example.test', token: 'other-opaque-token' }
+    await act(async () => setSession(foreign))
+
+    expect(fetchMock).toHaveBeenLastCalledWith(quoteEndpoint, expect.objectContaining({
+      headers: { authorization: `Bearer ${foreign.token}` },
+    }))
+    expect(container.textContent).toContain('Расчёт недоступен')
+    expect(container.textContent).not.toContain('215.00 RUB')
+    expect(container.querySelector('button')).toBeNull()
+  })
+
+  it.each([
+    [409, 'Условия изменились'],
+    [410, 'Срок действия расчёта истёк'],
+  ])('показывает ответ Core %i при подтверждении обычным текстом', async (status, message) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, quote))
+      .mockResolvedValueOnce(jsonResponse(status, {}))
+    await act(async () => root.render(<QuotePage id="quote-1" />))
+    await act(async () => container.querySelector('button')!.click())
+    expect(container.textContent).toContain(message)
+    expect(container.querySelector('button')).toBeNull()
+  })
+
+  it('открывает личный заказ по bearer и показывает состояние платежа', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {
+      id: 'order-1', total: 215, currency: 'RUB', payment_status: 'succeeded', items: [],
+    }))
+    await act(async () => root.render(<OrderDetailsPage id="order-1" />))
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/order-1', expect.objectContaining({
+      headers: { authorization: `Bearer ${buyer.token}` },
+    }))
+    expect(container.textContent).toContain('Статус платежа: succeeded')
+  })
+
+  it('открывает гостевой заказ по токену ссылки', async () => {
+    setSession(null)
+    mockRouter.query = { token: 'signed-guest-token' }
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {
+      order_id: 'order-2', payment_status: 'pending', items: [],
+    }))
+    await act(async () => root.render(<OrderDetailsPage id="order-2" />))
+    expect(fetchMock).toHaveBeenCalledWith('/api/orders/order-2?token=signed-guest-token', {
+      cache: 'no-store', signal: expect.anything(),
+    })
+    expect(container.textContent).toContain('Заказ #order-2')
+    expect(container.textContent).toContain('Статус платежа: pending')
+  })
+
+  it('принимает только локальный путь возврата', () => {
+    expect(localReturnPath('/agent-checkout/quotes/quote-1')).toBe('/agent-checkout/quotes/quote-1')
+    expect(localReturnPath('//other.example')).toBeNull()
+    expect(localReturnPath('/\\other.example')).toBeNull()
+    expect(localReturnPath('/path/..//other.example')).toBeNull()
+  })
+})

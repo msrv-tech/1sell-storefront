@@ -1,7 +1,7 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || "http://localhost:8080/";
+export default withStore(async (req, res, store) => {
+  const base = store.coreBase("http://localhost:8080/");
   const coreBase = base.endsWith("/") ? base : base + "/";
   const buildUrl = (suffix: string) => {
     const u = new URL(suffix, coreBase); // preserve base path (/api/v1/)
@@ -27,9 +27,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return u;
   };
   try {
-    let upstream = await fetch(buildUrl("catalog/products").toString(), { headers: { accept: "application/json" } });
+    let upstream = await store.fetchCore(buildUrl("catalog/products").toString(), { headers: { accept: "application/json" } });
     if (upstream.status === 404) {
-      upstream = await fetch(buildUrl("catalog/products/").toString(), { headers: { accept: "application/json" } });
+      upstream = await store.fetchCore(buildUrl("catalog/products/").toString(), { headers: { accept: "application/json" } });
     }
     const text = await upstream.text();
     res.status(upstream.status);
@@ -41,6 +41,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (e: any) {
     res.status(502).json({ error: "Bad Gateway", message: String(e?.message || e) });
   }
-}
-
-
+}, { publicData: true })

@@ -1,3 +1,4 @@
+import { SellerTerms, useSaleTerms } from "../components/SaleTerms";
 import type { AppProps, NextWebVitalsMetric } from "next/app";
 import { useEffect, useState } from "react";
 import { CartProvider, useCart } from "../lib/cart_context";
@@ -33,6 +34,7 @@ export default function App({ Component, pageProps }: AppProps) {
           <main id="main">
             <Component {...pageProps} />
           </main>
+          {!pageProps.saleTerms && <SaleTermsFooter />}
         </CartProvider>
       </ToastProvider>
     </I18nProvider>
@@ -71,3 +73,12 @@ function SkipLink() {
 }
 
 
+
+function SaleTermsFooter() {
+  const policy = useSaleTerms();
+  return policy?.terms ? (
+    <footer style={{ maxWidth: 1200, margin: "0 auto", padding: 16 }}>
+      <SellerTerms terms={policy.terms} />
+    </footer>
+  ) : null;
+}

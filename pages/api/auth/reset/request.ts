@@ -1,6 +1,6 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
@@ -11,11 +11,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'Invalid email' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false)
   const baseUrl = coreApiBase.endsWith('/') ? coreApiBase : `${coreApiBase}/`
 
   try {
-    const upstream = await fetch(new URL('auth/reset/request', baseUrl).toString(), {
+    const upstream = await store.fetchCore(new URL('auth/reset/request', baseUrl).toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
@@ -37,6 +37,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Password reset request error:', error)
     return res.status(503).json({ error: 'Core API unavailable' })
   }
-}
-
-
+})

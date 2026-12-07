@@ -1,6 +1,6 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
@@ -11,7 +11,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'Invalid email' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false)
   const baseUrl = coreApiBase.endsWith('/') ? coreApiBase : coreApiBase + '/'
   // Используем URL конструктор для правильного формирования пути
   const buildAuthPath = (endpoint: string) => new URL(`auth/${endpoint}`, baseUrl).toString()
@@ -24,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // Проксируем запрос в Core API
-        const loginResponse = await fetch(buildAuthPath('login'), {
+        const loginResponse = await store.fetchCore(buildAuthPath('login'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
@@ -62,7 +62,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // Проксируем запрос регистрации в Core API
-        const registerResponse = await fetch(buildAuthPath('register'), {
+        const registerResponse = await store.fetchCore(buildAuthPath('register'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
@@ -92,7 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       case 'check_email':
         // Проверяем существование email через Core API
-        const checkResponse = await fetch(buildAuthPath('check-email'), {
+        const checkResponse = await store.fetchCore(buildAuthPath('check-email'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email })
@@ -112,4 +112,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Password auth error:', error)
     return res.status(500).json({ error: 'Internal server error' })
   }
-}
+})

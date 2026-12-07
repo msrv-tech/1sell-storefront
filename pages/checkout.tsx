@@ -1,4 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import type { GetServerSideProps } from "next";
+import { SaleTermsConsent, SellerTerms } from "../components/SaleTerms";
+import { formatSaleAmount, SaleTermsState } from "../lib/sale-terms";
+import { storeSaleTerms } from "../lib/server/sale-terms";
+import { createStoreApi } from "../lib/server/store-api";
+import { resolveStore } from "../lib/server/store-domain";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createOrder, Order, createPaymentIntent, confirmPayment } from "../lib/api";
 import { useRouter } from "next/router";
 import { useCart } from "../lib/cart_context";
@@ -67,9 +73,25 @@ const resolveErrorMessage = (payload: any, fallback: string): string => {
   return fallback;
 };
 
-export default function CheckoutPage() {
+type CheckoutProps = { saleTerms?: SaleTermsState; saas?: boolean };
+
+export const getServerSideProps: GetServerSideProps<CheckoutProps> = async ({ req, res }) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const store = resolveStore(req?.headersDistinct?.host ?? req?.headers.host);
+  if (!store) return { notFound: true };
+  return { props: { saas: Boolean(store.hostname), saleTerms: await storeSaleTerms(createStoreApi(store)) } };
+};
+
+export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
+  const [acceptedTerms, setAcceptedTerms] = useState<string>();
+  const [manualAddress, setManualAddress] = useState(false);
+  const terms = saleTerms?.terms;
+  const termsKey = terms ? JSON.stringify([terms.tenantId, terms.version]) : undefined;
+  const accepted = termsKey !== undefined && acceptedTerms === termsKey;
+  const termsReady = !saleTerms?.required || accepted;
   const router = useRouter();
   const { cart, clear, isLoading: cartLoading } = useCart();
+  const orderAttempt = useRef<string | null>(null);
   const [result, setResult] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -99,8 +121,8 @@ export default function CheckoutPage() {
 
   // Чтение конфигурации адреса
   const { config: addressConfig, isLoading: addressConfigLoading, error: addressConfigErrorData } = useAddressConfig();
-  const useAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
-  const useFallbackForm = !addressConfigLoading && (!useAutocomplete || addressConfigError);
+  const useAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError && !manualAddress;
+  const useFallbackForm = !useAutocomplete;
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -275,6 +297,10 @@ export default function CheckoutPage() {
     e.preventDefault();
     setError(null);
     setResult(null);
+    if (!termsReady) {
+      setError("Подтвердите действующую версию условий продажи");
+      return;
+    }
     
     // Берем товары из корзины
     if (!cartLoading && cart.items.length === 0) {
@@ -284,14 +310,12 @@ export default function CheckoutPage() {
     
     setSubmitted(true);
     const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
-    // Пересчитываем useAutocomplete на основе текущих значений
-    const currentUseAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
     const nameValid = name.trim().length >= 2;
     let addressValid = false;
     if (loggedIn) {
       addressValid = !!selectedAddressId;
     } else {
-      addressValid = currentUseAutocomplete
+      addressValid = useAutocomplete
         ? !!(line1.trim() && selectedAddressSuggestion)
         : !!(line1.trim() && city.trim() && zip.trim() && country.trim());
     }
@@ -332,7 +356,7 @@ export default function CheckoutPage() {
             meta: mappedAddress.meta,
           };
         }
-      } else if (currentUseAutocomplete && selectedAddressSuggestion) {
+      } else if (useAutocomplete && selectedAddressSuggestion) {
         const addressData = mapAddressSuggestionToOrder(selectedAddressSuggestion);
         shipping = {
           address: {
@@ -354,7 +378,7 @@ export default function CheckoutPage() {
       }
 
       const orderPayload: any = {
-        id: `web-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+        id: orderAttempt.current ??= `web-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
         status: 'new',
         channel: 'web',
         total: totalCalc,
@@ -364,11 +388,41 @@ export default function CheckoutPage() {
       if (shipping) {
         orderPayload.shipping = shipping;
       }
-      const order = await createOrder(orderPayload);
+      if (terms && accepted) {
+        orderPayload.sale_terms_acceptance = { tenantId: terms.tenantId, version: terms.version };
+      }
+      if (saas || (terms && accepted)) {
+        if (!loggedIn) orderPayload.guest_email = email;
+        if (loggedIn && selectedAddressId && /^\d+$/.test(selectedAddressId)) {
+          orderPayload.shipping_address_id = Number(selectedAddressId);
+          delete orderPayload.shipping;
+        }
+      }
+      if (saas && !getSession()?.token) {
+        const response = await fetch(`/api/orders/${encodeURIComponent(orderPayload.id)}/checkout/session`, {
+          method: 'POST',
+          headers: { 'x-requested-with': 'storefront' },
+        });
+        if (!response.ok) throw new Error('Не удалось подготовить гостевую сессию заказа');
+      }
+      let acceptedVersion: string | undefined;
+      const order = await createOrder(orderPayload, version => { acceptedVersion = version; });
+      orderAttempt.current = null;
       setResult(order);
       // Очистка корзины и редирект на страницу статуса заказа
       const oid = (order as any)?.id || orderPayload.id;
-      const target = `/order-status?id=${encodeURIComponent(oid)}`;
+      const target = saas
+        ? `/checkout/return?order_id=${encodeURIComponent(oid)}`
+        : `/order-status?id=${encodeURIComponent(oid)}`;
+      if (terms && acceptedVersion) {
+        try {
+          sessionStorage.setItem(`sale-terms:order:${oid}`, JSON.stringify({
+            version: acceptedVersion, seller: terms.seller.name, total: order.total,
+          }));
+        } catch {
+          // The order and its acceptance are already saved on the server.
+        }
+      }
       clear();
       try {
         await router.push(target);
@@ -531,14 +585,11 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!submitted) return;
 
-    const currentUseAutocomplete =
-      addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError;
-
     let addressValid = false;
     if (loggedIn) {
       addressValid = !!selectedAddressId;
     } else {
-      addressValid = currentUseAutocomplete
+      addressValid = useAutocomplete
         ? !!(line1.trim() && selectedAddressSuggestion)
         : !!(line1.trim() && city.trim() && zip.trim() && country.trim());
     }
@@ -555,8 +606,7 @@ export default function CheckoutPage() {
     zip,
     country,
     selectedAddressSuggestion,
-    addressConfig,
-    addressConfigError,
+    useAutocomplete,
   ]);
 
   useEffect(() => {
@@ -613,7 +663,7 @@ export default function CheckoutPage() {
                   <div style={{ fontWeight: 600 }}>{i.title}</div>
                   <small style={{ color: '#6b7280' }}>SKU: {i.productId}</small>
                 </div>
-                <div style={{ textAlign: 'right', minWidth: 80 }}>{typeof i.price === 'number' ? i.price.toFixed(2) : '—'} ₽</div>
+                <div style={{ textAlign: 'right', minWidth: 80 }}>{typeof i.price === 'number' ? formatSaleAmount(i.price) : '—'}</div>
                 <div style={{ textAlign: 'right', minWidth: 80 }}>x {i.qty}</div>
               </li>
             ))}
@@ -622,14 +672,14 @@ export default function CheckoutPage() {
       )}
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
         <div>
-          <label style={{ display: 'block', fontWeight: 600 }}>Имя</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: 8, borderColor: submitted && name.trim().length < 2 ? '#b00' : undefined }} />
+          <label htmlFor="checkout-name" style={{ display: 'block', fontWeight: 600 }}>Имя</label>
+          <input id="checkout-name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: 8, borderColor: submitted && name.trim().length < 2 ? '#b00' : undefined }} />
           {submitted && name.trim().length < 2 && <div style={{ color: '#b00' }}>Укажите имя</div>}
         </div>
         <div>
-          <label style={{ display: 'block', fontWeight: 600 }}>Email</label>
+          <label htmlFor="checkout-email" style={{ display: 'block', fontWeight: 600 }}>Email</label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} disabled={loggedIn}
+            <input id="checkout-email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={loggedIn}
                    style={{ flex: 1, padding: 8, background: loggedIn ? '#f3f4f6' : undefined, color: loggedIn ? '#6b7280' : undefined, borderColor: (!loggedIn && (submitted || email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) ? '#b00' : undefined }} />
             {!loggedIn && (
               <a href="/account?redirect=/checkout" style={{ padding: '8px 12px', fontSize: 14, color: '#2563eb', textDecoration: 'none', whiteSpace: 'nowrap', alignSelf: 'center' }}>
@@ -778,6 +828,7 @@ export default function CheckoutPage() {
                     country={addressConfig?.country || 'RU'}
                     selectedSuggestion={selectedAddressSuggestion}
                   />
+                  <button type="button" onClick={() => setManualAddress(true)}>Ввести адрес вручную</button>
                   {addressConfigErrorData && (
                     <div style={{ marginTop: 4, fontSize: 12, color: '#b00' }}>
                       Ошибка загрузки автоподсказок. Используется стандартная форма.
@@ -785,7 +836,7 @@ export default function CheckoutPage() {
                   )}
                 </>
               )}
-              {(useFallbackForm || addressConfigError) && (
+              {useFallbackForm && (
                 <>
                   <input
                     placeholder="Строка адреса"
@@ -823,27 +874,34 @@ export default function CheckoutPage() {
         </div>
       </section>
       <form onSubmit={submit}>
+        {terms && <>
+          <SellerTerms terms={terms} />
+          <SaleTermsConsent accepted={accepted} onChange={value => setAcceptedTerms(value ? termsKey : undefined)} />
+        </>}
+        {saleTerms?.required && !terms && <p role="status">Условия продажи сейчас недоступны.</p>}
         {showEmptyCartNotice && (
           <div style={{ padding: 12, border: '1px solid #f59e0b', borderRadius: 8, marginBottom: 12, backgroundColor: '#fef3c7' }}>
             <p style={{ margin: 0, color: '#92400e' }}>Корзина пуста. Добавьте товары в корзину для оформления заказа.</p>
           </div>
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <button type="button" onClick={createPayment} disabled={loading || !canAct}>
-            {paymentIntent ? "Платёж создан" : "Создать платёж"}
-          </button>
-          <button type="button" onClick={confirm} disabled={loading || !paymentIntent}>
-            Подтвердить оплату
-          </button>
-          <button type="button" onClick={redirectToProvider} disabled={loading || !canAct}>
-            Оплата через провайдера
-          </button>
-          <button type="submit" disabled={loading || !canAct} style={{ padding: "8px 12px" }}>
+          {!saas && <>
+            <button type="button" onClick={createPayment} disabled={loading || !canAct || !termsReady}>
+              {paymentIntent ? "Платёж создан" : "Создать платёж"}
+            </button>
+            <button type="button" onClick={confirm} disabled={loading || !paymentIntent || !termsReady}>
+              Подтвердить оплату
+            </button>
+            <button type="button" onClick={redirectToProvider} disabled={loading || !canAct || !termsReady}>
+              Оплата через провайдера
+            </button>
+          </>}
+          <button type="submit" disabled={loading || !canAct || !termsReady} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}
           </button>
         </div>
       </form>
-      {isPaid && (<p style={{ marginTop: 8, color: '#2f855a' }}>Оплата подтверждена (paid=1)</p>)}
+      {!saas && isPaid && (<p style={{ marginTop: 8, color: '#2f855a' }}>Оплата подтверждена (paid=1)</p>)}
       {paymentStatus && <p style={{ marginTop: 8, color: '#2563eb' }}>Статус платежа: {paymentStatus}</p>}
       {providerStatus && <p style={{ marginTop: 4, color: providerStatus === 'succeeded' ? '#2f855a' : '#2563eb' }}>Статус провайдера: {providerStatus}</p>}
       {providerMessage && <p style={{ marginTop: 4, color: '#555' }}>{providerMessage}</p>}

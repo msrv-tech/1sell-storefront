@@ -1,13 +1,13 @@
-import type { NextApiRequest, NextApiResponse } from "next";
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).end('Method Not Allowed');
   }
 
   res.setHeader('Cache-Control', 'no-store');
-  const base = process.env.CORE_API_BASE_URL || process.env.NEXT_PUBLIC_CORE_API_BASE_URL || '';
+  const base = store.coreBase('');
   const upstreamUrl = base.replace(/\/$/, '') + '/cart/promo';
   const body = req.body ?? {};
 
@@ -16,7 +16,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const upstream = await fetch(upstreamUrl, {
+    const upstream = await store.fetchCore(upstreamUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(body),
@@ -27,6 +27,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (e) {
     return res.status(502).json({ error: 'upstream_failed' });
   }
-}
-
-
+})

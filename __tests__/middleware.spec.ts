@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
-import { middleware } from '../middleware'
+import { proxy } from '../proxy'
 import { SESSION_COOKIE_NAME } from '../lib/server/session-token'
 import { createHmac, webcrypto } from 'crypto'
 
-describe('middleware аутентификации', () => {
+describe('proxy аутентификации', () => {
   const TEST_SECRET = 'test-secret'
 
   beforeAll(() => {
@@ -49,7 +49,7 @@ describe('middleware аутентификации', () => {
     const token = createToken({ sub: 'user-1', exp: Math.floor(Date.now() / 1000) + 60 })
     const request = createRequest('/orders', token)
 
-    const response = await middleware(request)
+    const response = await proxy(request)
 
     expect(response.headers.get('location')).toBeNull()
     expect(response.status).toBe(200)
@@ -59,7 +59,7 @@ describe('middleware аутентификации', () => {
     const token = createToken({ sub: 'user-1', exp: Math.floor(Date.now() / 1000) - 60 })
     const request = createRequest('/orders', token)
 
-    const response = await middleware(request)
+    const response = await proxy(request)
 
     expect(response.headers.get('location')).toBe('https://example.com/account?redirect=%2Forders')
     const cleared = response.cookies.get(SESSION_COOKIE_NAME)
@@ -69,7 +69,7 @@ describe('middleware аутентификации', () => {
   it('редиректит при отсутствии токена на защищенном маршруте', async () => {
     const request = createRequest('/orders')
 
-    const response = await middleware(request)
+    const response = await proxy(request)
 
     expect(response.headers.get('location')).toBe('https://example.com/account?redirect=%2Forders')
   })

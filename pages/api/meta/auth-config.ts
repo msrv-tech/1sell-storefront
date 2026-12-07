@@ -1,15 +1,15 @@
-import type { NextApiRequest, NextApiResponse } from 'next'
+import { withStore } from '../../../lib/server/store-api'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default withStore(async (req, res, store) => {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const coreApiBase = process.env.CORE_API_BASE_URL || 'http://localhost:8080'
+  const coreApiBase = store.coreBase('http://localhost:8080', false).replace(/\/$/, '')
 
   try {
     // Получаем конфигурацию аутентификации из Core API
-    const response = await fetch(`${coreApiBase}/meta/auth-config`, {
+    const response = await store.fetchCore(`${coreApiBase}/meta/auth-config`, {
       method: 'GET',
       headers: { 
         'Accept': 'application/json',
@@ -31,4 +31,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.error('Meta auth-config error:', error)
     return res.status(503).json({ error: 'Core API unavailable' })
   }
-}
+}, { publicData: true })
