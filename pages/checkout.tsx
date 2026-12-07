@@ -16,6 +16,7 @@ import { AddressForm } from "../components/AddressForm";
 import {
   mapAddressSuggestionToOrder,
   formValueToUserAddressPayload,
+  normalizeUserAddress,
   userAddressToOrder,
   formatAddressForDisplay,
   UserAddress,
@@ -48,6 +49,10 @@ const resolveErrorMessage = (payload: any, fallback: string): string => {
 
   if (typeof payload === 'string') {
     return humanizeBackendError(payload, fallback);
+  }
+
+  if (typeof payload?.detail === 'string') {
+    return humanizeBackendError(payload.detail, fallback);
   }
 
   if (typeof payload?.message === 'string' && payload.message.trim().length > 0) {
@@ -111,7 +116,6 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
   const [country, setCountry] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [selectedAddressSuggestion, setSelectedAddressSuggestion] = useState<AddressSuggestion | null>(null);
-  const [addressConfigError, setAddressConfigError] = useState(false);
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [addressesLoading, setAddressesLoading] = useState(false);
   const [addressesError, setAddressesError] = useState<string | null>(null);
@@ -121,7 +125,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
 
   // Чтение конфигурации адреса
   const { config: addressConfig, isLoading: addressConfigLoading, error: addressConfigErrorData } = useAddressConfig();
-  const useAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigError && !manualAddress;
+  const useAutocomplete = addressConfig?.enabled === true && addressConfig?.provider === 'dadata' && !addressConfigErrorData && !manualAddress;
   const useFallbackForm = !useAutocomplete;
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState("");
@@ -150,7 +154,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
   }, []);
 
   const loadAddresses = useCallback(
-    async (preferredId?: string | null) => {
+    async () => {
       const sessionData = getSession();
       if (!sessionData?.token) {
         setAddresses([]);
@@ -182,11 +186,11 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
           throw new Error(message);
         }
 
-        const list = Array.isArray(data) ? (data as UserAddress[]) : [];
-        const sorted = list.slice().sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
+        const list = Array.isArray(data) ? data.map(normalizeUserAddress) : [];
+        const sorted = list.sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
         setAddresses(sorted);
         setSelectedAddressId(prev => {
-          let nextId = preferredId ?? prev;
+          let nextId = prev;
           if (nextId && !sorted.some(addr => addr.id === nextId)) {
             nextId = null;
           }
@@ -208,15 +212,6 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
     [],
   );
 
-  // Обработка ошибок конфигурации адреса
-  useEffect(() => {
-    if (addressConfigErrorData) {
-      setAddressConfigError(true);
-    } else if (!addressConfigLoading) {
-      setAddressConfigError(false);
-    }
-  }, [addressConfigErrorData, addressConfigLoading]);
-
   useEffect(() => {
     if (!loggedIn) {
       setAddresses([]);
@@ -229,7 +224,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
   }, [loggedIn, loadAddresses]);
 
   const handleAddAddress = useCallback(
-    async (formValue: AddressFormValue, _ctx?: { suggestion: AddressSuggestion | null }) => {
+    async (formValue: AddressFormValue) => {
       setAddressFormSubmitting(true);
       try {
         const sessionData = getSession();
@@ -262,29 +257,28 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
 
         if (!response.ok) {
           const message = resolveErrorMessage(created, `Не удалось сохранить адрес (код ${response.status})`);
-          if (message.toLowerCase().includes('authentication_required')) {
-            setAddressesError('Для сохранения адреса нужна повторная авторизация. Перейдите в личный кабинет и войдите заново.');
-          } else {
-            setAddressesError(message);
-          }
-          return;
+          throw new Error(message);
         }
 
-        const newId = created && typeof created === 'object' && typeof created.id === 'string' ? created.id : null;
-        await loadAddresses(newId ?? undefined);
-        if (newId) {
-          setSelectedAddressId(newId);
+        if (!created?.id || !['number', 'string'].includes(typeof created.id)) {
+          throw new Error('Сервис не вернул идентификатор сохранённого адреса');
         }
+        const saved = normalizeUserAddress(created);
+        setAddresses(previous => [
+          saved,
+          ...previous.filter(address => address.id !== saved.id).map(address =>
+            saved.is_default ? { ...address, is_default: false } : address,
+          ),
+        ]);
+        setSelectedAddressId(saved.id);
         setShowNewAddressForm(false);
         setAddressesError(null);
         setSelectedAddressSuggestion(null);
-      } catch (error) {
-        throw error;
       } finally {
         setAddressFormSubmitting(false);
       }
     },
-    [loadAddresses],
+    [],
   );
 
   const handleSelectAddress = useCallback((id: string) => {
@@ -391,12 +385,12 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
       if (terms && accepted) {
         orderPayload.sale_terms_acceptance = { tenantId: terms.tenantId, version: terms.version };
       }
-      if (saas || (terms && accepted)) {
-        if (!loggedIn) orderPayload.guest_email = email;
-        if (loggedIn && selectedAddressId && /^\d+$/.test(selectedAddressId)) {
-          orderPayload.shipping_address_id = Number(selectedAddressId);
-          delete orderPayload.shipping;
-        }
+      if (!loggedIn && (saas || (terms && accepted))) orderPayload.guest_email = email;
+      const savedId = Number(selectedAddressId);
+      if (loggedIn && selectedAddressId && /^\d+$/.test(selectedAddressId) &&
+          Number.isSafeInteger(savedId) && savedId > 0) {
+        orderPayload.shipping_address_id = savedId;
+        delete orderPayload.shipping;
       }
       if (saas && !getSession()?.token) {
         const response = await fetch(`/api/orders/${encodeURIComponent(orderPayload.id)}/checkout/session`, {
@@ -776,7 +770,9 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
                   Адресов пока нет. Добавьте адрес, чтобы ускорить оформление.
                 </div>
               )}
-              {showNewAddressForm ? (
+              {showNewAddressForm && addressConfigLoading ? (
+                <div role="status">Загрузка конфигурации адреса...</div>
+              ) : showNewAddressForm ? (
                 <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, background: '#f9fafb' }}>
                   <AddressForm
                     useAutocomplete={useAutocomplete}
@@ -829,15 +825,14 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
                     selectedSuggestion={selectedAddressSuggestion}
                   />
                   <button type="button" onClick={() => setManualAddress(true)}>Ввести адрес вручную</button>
-                  {addressConfigErrorData && (
-                    <div style={{ marginTop: 4, fontSize: 12, color: '#b00' }}>
-                      Ошибка загрузки автоподсказок. Используется стандартная форма.
-                    </div>
-                  )}
+
                 </>
               )}
               {useFallbackForm && (
                 <>
+                  {addressConfigErrorData && (
+                    <div role="status">Автоподсказки недоступны, заполните адрес вручную.</div>
+                  )}
                   <input
                     placeholder="Строка адреса"
                     value={line1}
@@ -896,7 +891,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
               Оплата через провайдера
             </button>
           </>}
-          <button type="submit" disabled={loading || !canAct || !termsReady} style={{ padding: "8px 12px" }}>
+          <button type="submit" disabled={loading || !canAct || !termsReady || (loggedIn && (showNewAddressForm || addressesLoading))} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}
           </button>
         </div>

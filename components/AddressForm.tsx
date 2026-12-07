@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AddressAutocompleteInput, AddressSuggestion } from './AddressAutocompleteInput'
 import {
   AddressFormValue,
   createEmptyAddressFormValue,
   addressSuggestionToFormValue,
+  withoutSuggestionMeta,
 } from '../lib/address-utils'
 
 interface AddressFormProps {
@@ -33,17 +34,9 @@ export function AddressForm({
   const [suggestion, setSuggestion] = useState<AddressSuggestion | null>(initialSuggestion)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (initialValue) {
-      setForm({ ...initialValue })
-    } else {
-      setForm(createEmptyAddressFormValue(defaultCountry))
-    }
-  }, [initialValue, defaultCountry])
-
-  useEffect(() => {
-    setSuggestion(initialSuggestion)
-  }, [initialSuggestion])
+  const [manual, setManual] = useState(false)
+  const [providerError, setProviderError] = useState<string | null>(null)
+  const autocomplete = useAutocomplete && !manual && !providerError
 
   const handleSuggestionSelect = (value: AddressSuggestion) => {
     setSuggestion(value)
@@ -51,7 +44,13 @@ export function AddressForm({
   }
 
   const handleAddressChange = (value: string) => {
-    setForm(prev => ({ ...prev, display: value }))
+    setForm(prev => ({
+      ...(autocomplete
+        ? { ...createEmptyAddressFormValue(defaultCountry), is_default: prev.is_default }
+        : prev),
+      display: value,
+      meta: withoutSuggestionMeta(prev.meta),
+    }))
     setSuggestion(null)
   }
 
@@ -61,6 +60,7 @@ export function AddressForm({
       setForm(prev => ({
         ...prev,
         [field]: newValue,
+        meta: withoutSuggestionMeta(prev.meta),
       }))
     }
 
@@ -74,133 +74,76 @@ export function AddressForm({
       setError('Введите полный адрес')
       return
     }
+    if (autocomplete && !suggestion) {
+      setError('Выберите подсказку или введите адрес вручную')
+      return
+    }
     if (!form.country.trim()) {
       setError('Укажите страну')
       return
     }
     setError(null)
-    await onSubmit(
-      {
-        ...form,
-        display: form.display.trim(),
-        country: form.country.trim(),
-      },
-      { suggestion },
-    )
+    try {
+      await onSubmit({ ...form, display: form.display.trim(), country: form.country.trim() }, { suggestion })
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Не удалось сохранить адрес')
+    }
   }
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 8, marginTop: 12 }}>
-      {useAutocomplete ? (
-        <AddressAutocompleteInput
-          value={form.display}
-          onChange={handleAddressChange}
-          onSelect={handleSuggestionSelect}
-          placeholder="Введите адрес"
-          disabled={isSubmitting}
-          selectedSuggestion={suggestion}
-        />
+      {autocomplete ? (
+        <>
+          <AddressAutocompleteInput
+            value={form.display}
+            onChange={handleAddressChange}
+            onSelect={handleSuggestionSelect}
+            placeholder="Введите адрес"
+            disabled={isSubmitting}
+            selectedSuggestion={suggestion}
+            country={defaultCountry}
+            onUnavailable={setProviderError}
+          />
+          <button type="button" onClick={() => setManual(true)} disabled={isSubmitting}>
+            Ввести адрес вручную
+          </button>
+        </>
       ) : (
         <input
           value={form.display}
           onChange={e => handleAddressChange(e.target.value)}
           placeholder="Полный адрес"
+          aria-label="Полный адрес"
           disabled={isSubmitting}
           style={{ padding: 8 }}
         />
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Страна</label>
-          <input
-            value={form.country}
-            onChange={handleTextFieldChange('country')}
-            placeholder="RU"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
+      {providerError && <div role="status">{providerError}</div>}
+      {!autocomplete && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+          {([
+            ['country', 'Страна'],
+            ['postal_code', 'Индекс'],
+            ['region', 'Регион'],
+            ['city', 'Город'],
+            ['street', 'Улица'],
+            ['house', 'Дом'],
+            ['block', 'Корпус'],
+            ['apartment', 'Квартира'],
+          ] as const).map(([field, label]) => (
+            <label key={field} style={{ display: 'grid', gap: 4 }}>
+              {label}
+              <input
+                value={form[field]}
+                onChange={handleTextFieldChange(field)}
+                disabled={isSubmitting}
+                style={{ padding: 8 }}
+              />
+            </label>
+          ))}
         </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Индекс</label>
-          <input
-            value={form.postal_code}
-            onChange={handleTextFieldChange('postal_code')}
-            placeholder="123456"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Регион</label>
-          <input
-            value={form.region}
-            onChange={handleTextFieldChange('region')}
-            placeholder="Московская обл"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Город</label>
-          <input
-            value={form.city}
-            onChange={handleTextFieldChange('city')}
-            placeholder="Москва"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Улица</label>
-          <input
-            value={form.street}
-            onChange={handleTextFieldChange('street')}
-            placeholder="Тверская"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Дом</label>
-          <input
-            value={form.house}
-            onChange={handleTextFieldChange('house')}
-            placeholder="1"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Корпус</label>
-          <input
-            value={form.block}
-            onChange={handleTextFieldChange('block')}
-            placeholder="к1"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: 4 }}>Квартира</label>
-          <input
-            value={form.apartment}
-            onChange={handleTextFieldChange('apartment')}
-            placeholder="12"
-            disabled={isSubmitting}
-            style={{ padding: 8 }}
-          />
-        </div>
-      </div>
+      )}
 
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
         <input
@@ -213,7 +156,7 @@ export function AddressForm({
       </label>
 
       {error && (
-        <div style={{ color: '#b00', fontSize: 13 }}>{error}</div>
+        <div role="alert" style={{ color: '#b00', fontSize: 13 }}>{error}</div>
       )}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

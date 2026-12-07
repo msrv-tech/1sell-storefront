@@ -33,7 +33,7 @@ jobs:
         run: npm run build
       - name: Install Chromium
         run: npm run e2e:install
-      - name: Agent checkout
+      - name: Agent checkout and saved addresses
         run: npm run test:agent-checkout
       - name: Storefront order payment
         run: npm exec --no -- playwright test --config playwright-order-payment.config.ts

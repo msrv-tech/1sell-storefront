@@ -30,8 +30,9 @@ export default withStore(async (req, res, store) => {
 
     const config = await response.json()
     
-    // Кэшируем конфигурацию на 60 секунд
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300')
+    if (!store.hostname) {
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300')
+    }
     res.status(200).json(config)
   } catch (error) {
     console.error('Meta address-config error:', error)

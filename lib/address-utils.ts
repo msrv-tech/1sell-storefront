@@ -60,6 +60,11 @@ export interface UserAddress {
   updated_at?: string
 }
 
+// CORE currently returns numeric IDs while the HTTP contract documents strings.
+export function normalizeUserAddress(address: Omit<UserAddress, 'id'> & { id: string | number }): UserAddress {
+  return { ...address, id: String(address.id) }
+}
+
 export interface MappedAddressSuggestion {
   display: string
   address: {
@@ -206,22 +211,19 @@ export function addressSuggestionToFormValue(
   const base = previous ?? createEmptyAddressFormValue(defaultCountry)
   const mapped = mapAddressSuggestionToAddress(suggestion)
 
-  const form: AddressFormValue = {
-    ...base,
+  return {
+    ...createEmptyAddressFormValue(defaultCountry),
+    ...Object.fromEntries(Object.entries(mapped.address).filter(([, value]) => value !== undefined)),
     display: mapped.display.trim(),
-    country: mapped.address.country || base.country || defaultCountry,
-    postal_code: stringOrEmpty(mapped.address.postal_code ?? base.postal_code),
-    region: stringOrEmpty(mapped.address.region ?? base.region),
-    city: stringOrEmpty(mapped.address.city ?? base.city),
-    street: stringOrEmpty(mapped.address.street ?? base.street),
-    house: stringOrEmpty(mapped.address.house ?? base.house),
-    block: stringOrEmpty(mapped.address.block ?? base.block),
-    apartment: stringOrEmpty(mapped.address.apartment ?? base.apartment),
-    meta: cleanMeta({ ...base.meta, ...mapped.meta }),
+    country: mapped.address.country || defaultCountry,
+    meta: { ...withoutSuggestionMeta(base.meta), ...mapped.meta },
     is_default: base.is_default,
   }
+}
 
-  return form
+export function withoutSuggestionMeta(meta: AddressFormValue['meta']) {
+  const { fias_id, kladr_id, geo_lat, geo_lon, geoLat, geoLon, ...rest } = meta
+  return rest
 }
 
 export function userAddressToFormValue(

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSession, setSession, sessionEventName, Session } from "../lib/session";
 import { buyerFetch, localReturnPath } from "../lib/buyer-session";
 import AgentGrant from "../components/AgentGrant";
@@ -7,12 +7,11 @@ import useSWR from 'swr'
 import { mergeCartWithUser } from "../lib/cart_client";
 import Header from "../components/Header";
 import LoginForm from "../components/LoginForm";
-import { AddressAutocompleteInput, AddressSuggestion } from "../components/AddressAutocompleteInput";
+import { AddressForm as SharedAddressForm } from "../components/AddressForm";
 import { useAddressConfig } from "../lib/hooks/useAddressConfig";
 import {
-  addressSuggestionToFormValue,
-  createEmptyAddressFormValue,
   formValueToUserAddressPayload,
+  normalizeUserAddress,
   userAddressToFormValue,
   userAddressToSuggestion,
   UserAddress,
@@ -49,234 +48,21 @@ const formatMetaValue = (value: unknown): string => {
 };
 
 function AddressForm({ initial = null, submitLabel, onSubmit, onCancel, busy = false }: AddressFormProps) {
-  const { config: addressConfig, isLoading: configLoading, error: configError } = useAddressConfig();
-  const defaultCountry = addressConfig?.country || 'RU';
-
-  const initialForm = useMemo(() => {
-    if (initial) {
-      return userAddressToFormValue(initial, defaultCountry);
-    }
-    return createEmptyAddressFormValue(defaultCountry);
-  }, [initial, defaultCountry]);
-
-  const [form, setForm] = useState<AddressFormValue>(initialForm);
-  const [selectedSuggestion, setSelectedSuggestion] = useState<AddressSuggestion | null>(
-    initial ? userAddressToSuggestion(initial) : null
-  );
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [configErrored, setConfigErrored] = useState(false);
-
-  useEffect(() => {
-    setForm(initialForm);
-    setSubmitError(null);
-  }, [initialForm]);
-
-  useEffect(() => {
-    if (initial) {
-      setSelectedSuggestion(userAddressToSuggestion(initial));
-    } else {
-      setSelectedSuggestion(null);
-    }
-  }, [initial]);
-
-  useEffect(() => {
-    if (configError) {
-      setConfigErrored(true);
-    }
-  }, [configError]);
-
-  const useAutocomplete =
-    !!addressConfig && addressConfig.enabled && addressConfig.provider === 'dadata' && !configErrored;
-
-  const handleSuggestionSelect = useCallback(
-    (suggestion: AddressSuggestion) => {
-      setSelectedSuggestion(suggestion);
-      setForm(prev => addressSuggestionToFormValue(suggestion, prev, defaultCountry));
-      setSubmitError(null);
-    },
-    [defaultCountry]
-  );
-
-  const handleDisplayChange = useCallback((value: string) => {
-    setSelectedSuggestion(null);
-    setForm(prev => ({ ...prev, display: value }));
-    setSubmitError(null);
-  }, []);
-
-  const handleFieldChange = useCallback(<K extends keyof AddressFormValue>(field: K, value: AddressFormValue[K]) => {
-    setForm(prev => ({ ...prev, [field]: value }));
-  }, []);
-
-  const handleSubmit = useCallback(
-    async (event: FormEvent) => {
-      event.preventDefault();
-      if (!form.display.trim()) {
-        setSubmitError('Укажите адрес');
-        return;
-      }
-
-      setSaving(true);
-      try {
-        await onSubmit(form);
-        setSubmitError(null);
-      } catch (error) {
-        const message =
-          error instanceof Error && error.message ? error.message : 'Не удалось сохранить адрес';
-        setSubmitError(message);
-      } finally {
-        setSaving(false);
-      }
-    },
-    [form, onSubmit]
-  );
-
-  const effectiveBusy = busy || saving;
-  const metaEntries = Object.entries(form.meta ?? {}).filter(([, value]) => {
-    if (value == null) return false;
-    const formatted = formatMetaValue(value).trim();
-    return formatted.length > 0;
-  });
+  const { config, isLoading, error } = useAddressConfig();
+  const defaultCountry = config?.country || 'RU';
+  if (isLoading) return <div role="status">Загрузка конфигурации адреса...</div>;
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {useAutocomplete ? (
-        <AddressAutocompleteInput
-          value={form.display}
-          onChange={handleDisplayChange}
-          onSelect={handleSuggestionSelect}
-          disabled={effectiveBusy}
-          selectedSuggestion={selectedSuggestion}
-          placeholder="Введите адрес"
-        />
-      ) : (
-        <input
-          value={form.display}
-          onChange={(e) => handleDisplayChange(e.target.value)}
-          placeholder="Полный адрес"
-          disabled={effectiveBusy}
-          style={{ padding: 8 }}
-        />
-      )}
-
-      {configLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Загрузка конфигурации адреса...</div>}
-      {configErrored && (
-        <div style={{ fontSize: 12, color: '#b00' }}>
-          Автоподсказки недоступны, заполните адрес вручную.
-        </div>
-      )}
-      {!useAutocomplete && !configLoading && !configErrored && (
-        <div style={{ fontSize: 12, color: '#6b7280' }}>Автоподсказки выключены, введите адрес вручную.</div>
-      )}
-
-      <div
-        style={{
-          display: 'grid',
-          gap: 8,
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        }}
-      >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Страна</span>
-          <input
-            value={form.country}
-            onChange={(e) => handleFieldChange('country', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Индекс</span>
-          <input
-            value={form.postal_code}
-            onChange={(e) => handleFieldChange('postal_code', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Регион</span>
-          <input
-            value={form.region}
-            onChange={(e) => handleFieldChange('region', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Город</span>
-          <input
-            value={form.city}
-            onChange={(e) => handleFieldChange('city', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Улица</span>
-          <input
-            value={form.street}
-            onChange={(e) => handleFieldChange('street', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Дом</span>
-          <input
-            value={form.house}
-            onChange={(e) => handleFieldChange('house', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Корпус</span>
-          <input
-            value={form.block}
-            onChange={(e) => handleFieldChange('block', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span>Квартира</span>
-          <input
-            value={form.apartment}
-            onChange={(e) => handleFieldChange('apartment', e.target.value)}
-            disabled={effectiveBusy}
-            style={{ padding: 8 }}
-          />
-        </label>
-      </div>
-
-      {metaEntries.length > 0 && (
-        <div style={{ fontSize: 12, color: '#6b7280' }}>
-          Технические данные: {metaEntries.map(([key, value]) => `${key}: ${formatMetaValue(value)}`).join(', ')}
-        </div>
-      )}
-
-      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 }}>
-        <input
-          type="checkbox"
-          checked={form.is_default}
-          onChange={(e) => handleFieldChange('is_default', e.target.checked)}
-          disabled={effectiveBusy}
-        />
-        Сделать адресом по умолчанию
-      </label>
-
-      {submitError && <div style={{ color: '#b00', fontSize: 13 }}>{submitError}</div>}
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="submit" disabled={effectiveBusy}>
-          {effectiveBusy ? 'Сохранение...' : submitLabel}
-        </button>
-        <button type="button" onClick={onCancel} disabled={effectiveBusy}>
-          Отмена
-        </button>
-      </div>
-    </form>
+    <SharedAddressForm
+      initialValue={initial ? userAddressToFormValue(initial, defaultCountry) : undefined}
+      initialSuggestion={initial ? userAddressToSuggestion(initial) : null}
+      useAutocomplete={!error && config?.enabled === true && config.provider === 'dadata'}
+      defaultCountry={defaultCountry}
+      submitLabel={submitLabel}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+      isSubmitting={busy}
+    />
   );
 }
 
@@ -344,7 +130,7 @@ export default function AccountPage() {
     try {
       const data = await requestJson('/api/account/addresses');
       if (Array.isArray(data)) {
-        const sorted = (data as UserAddress[]).slice().sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
+        const sorted = data.map(normalizeUserAddress).sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
         setAddresses(sorted);
       } else {
         setAddresses([]);
@@ -406,7 +192,7 @@ export default function AccountPage() {
         await requestJson(`/api/account/addresses/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, meta: payload.meta ?? {} }),
         });
         await refreshAddresses(false);
         setEditingAddressId(null);

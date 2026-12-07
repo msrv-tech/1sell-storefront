@@ -2,7 +2,7 @@ import { withStore, type StoreApi } from '../../../../lib/server/store-api'
 import type { NextApiRequest, NextApiResponse } from 'next'
 
 const resolveCoreUrl = (store: StoreApi, path: string) => {
-  const base = store.coreBase('http://localhost:8080').replace(/\/$/, '')
+  const base = store.coreBase('http://localhost:8080/api/v1').replace(/\/$/, '')
   return `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
