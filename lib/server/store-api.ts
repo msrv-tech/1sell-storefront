@@ -46,7 +46,7 @@ export function createStoreApi(store: Store, legacyFetch: CoreFetch = fetch): St
 
 export function withStore(
   handler: (req: NextApiRequest, res: NextApiResponse, store: StoreApi) => unknown,
-  options: { publicData?: boolean; legacyFetch?: CoreFetch } = {},
+  options: { publicData?: boolean; legacyFetch?: CoreFetch; guestCart?: boolean } = {},
 ) {
   return (req: NextApiRequest, res: NextApiResponse) => {
     const store = resolveStore(req.headersDistinct?.host ?? req.headers?.host)
@@ -61,6 +61,21 @@ export function withStore(
     const api = createStoreApi(store, options.legacyFetch)
     if (!api) {
       return res.status(503).json({ error: 'CORE_API_BASE_URL not configured' })
+    }
+    if (store.hostname && options.guestCart) {
+      const { fetchCore } = api
+      const token = req.cookies.guest_token
+      const guest = token && /^[a-f0-9]{32}$/.test(token) ? token : undefined
+      api.fetchCore = async (url, init) => {
+        const headers = new Headers(init?.headers)
+        if (guest) headers.set('Cookie', `guest_token=${guest}`)
+        const upstream = await fetchCore(url, { ...init, headers })
+        const cookie = upstream.headers.get('set-cookie')
+        if (!guest && upstream.ok && cookie && /^guest_token=[a-f0-9]{32}(?:;|$)/.test(cookie)) {
+          res.setHeader('Set-Cookie', cookie)
+        }
+        return upstream
+      }
     }
     return handler(req, res, api)
   }

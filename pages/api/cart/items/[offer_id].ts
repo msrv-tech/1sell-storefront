@@ -51,7 +51,7 @@ export default withStore(async (req, res, store) => {
     const cartIdFromCookie = req.cookies.cart_id;
     const cartIdFromQuery = String(req.query.cart_id || '');
     const cartId = cartIdFromCookie || cartIdFromQuery;
-    if (cartId) url.searchParams.set('cart_id', cartId);
+    if (!store.hostname && cartId) url.searchParams.set('cart_id', cartId);
 
     // Подготовка заголовков для проксирования
     const headers: HeadersInit = {
@@ -81,7 +81,7 @@ export default withStore(async (req, res, store) => {
     let status = upstream.status;
 
     // Если корзина по cart_id отсутствует — очищаем cookie (для PATCH/DELETE не создаём новую)
-    if (status === 404) {
+    if (!store.hostname && status === 404) {
       res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
     }
 
@@ -104,4 +104,4 @@ export default withStore(async (req, res, store) => {
     console.error('Cart item API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}, { legacyFetch })
+}, { legacyFetch, guestCart: true })

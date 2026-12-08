@@ -46,7 +46,7 @@ export default withStore(async (req, res, store) => {
     
     const cartId = cartIdFromCookie || cartIdFromQuery;
     
-    if (cartId) {
+    if (!store.hostname && cartId) {
       url.searchParams.set('cart_id', cartId);
     }
 
@@ -112,7 +112,7 @@ export default withStore(async (req, res, store) => {
     let text = await upstream.text();
     let status = upstream.status;
     // Если корзина по cart_id отсутствует — очищаем cookie и пробуем повторно без cart_id
-    if (status === 404) {
+    if (!store.hostname && status === 404) {
       res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
       const retryUrl = new URL(upstreamUrl);
       const retryUpstream = await store.fetchCore(retryUrl.toString(), {
@@ -123,10 +123,9 @@ export default withStore(async (req, res, store) => {
       text = await retryUpstream.text();
       status = retryUpstream.status;
     }
-    console.log('cart/items upstream', { status, url: url.toString(), body: bodyObj });
 
     // Обрабатываем cookie для cart_id при успешном ответе
-    if (status === 200 || status === 201) {
+    if (!store.hostname && (status === 200 || status === 201)) {
       try {
         const data = JSON.parse(text);
         if (data.id || data.cart_id) {
@@ -158,7 +157,7 @@ export default withStore(async (req, res, store) => {
     console.error('Cart items API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}, { legacyFetch })
+}, { legacyFetch, guestCart: true })
 
 // Отключаем встроенный bodyParser, чтобы принимать и разбирать сырое тело самостоятельно
 export const config = {

@@ -44,7 +44,7 @@ export default withStore(async (req, res, store) => {
     const url = new URL(upstreamUrl);
     
     // Для GET: cookie-first подход, fallback на cart_id query параметр
-    if (req.method === 'GET') {
+    if (!store.hostname && req.method === 'GET') {
       const cartIdFromCookie = req.cookies.cart_id;
       const cartIdFromQuery = String(req.query.cart_id || '');
       const cartId = cartIdFromCookie || cartIdFromQuery;
@@ -88,7 +88,7 @@ export default withStore(async (req, res, store) => {
     let status = upstream.status;
 
     // Если корзина по cart_id отсутствует (404) — очищаем cookie и пробуем ещё раз без cart_id
-    if (status === 404 && (req.method === 'GET' || req.method === 'POST')) {
+    if (!store.hostname && status === 404 && (req.method === 'GET' || req.method === 'POST')) {
       res.setHeader('Set-Cookie', `cart_id=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`);
       const retryUrl = new URL(upstreamUrl);
       // без cart_id
@@ -102,7 +102,7 @@ export default withStore(async (req, res, store) => {
     }
 
     // Обрабатываем cookie для cart_id при успешном ответе
-    if (status === 200 || status === 201) {
+    if (!store.hostname && (status === 200 || status === 201)) {
       try {
         const data = JSON.parse(text);
         if (data.id || data.cart_id) {
@@ -134,4 +134,4 @@ export default withStore(async (req, res, store) => {
     console.error('Cart API proxy error:', e);
     return res.status(502).json({ error: 'upstream_failed', message: String(e) });
   }
-}, { legacyFetch })
+}, { legacyFetch, guestCart: true })
