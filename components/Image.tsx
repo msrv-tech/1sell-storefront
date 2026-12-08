@@ -56,6 +56,7 @@ export default function SafeImage({
         alt={alt}
         width={width}
         height={height}
+        unoptimized={src.startsWith('/media/')}
         className={className}
         preload={priority}
         placeholder={placeholder}
