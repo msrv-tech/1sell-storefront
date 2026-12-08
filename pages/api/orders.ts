@@ -22,10 +22,14 @@ export default withStore(async (req, res, store) => {
     }
     if (policy?.required) {
       res.setHeader("Cache-Control", "no-store");
-      if (!acceptsTerms(policy.terms, acceptance) || typeof order.id !== "string" || !order.id || order.id.length > 64) {
+      const version = acceptance?.version;
+      const managed = policy.terms?.shipping && typeof version === "string" && version.length > 0 && version.length <= 100 &&
+        (acceptance.tenantId === undefined || acceptance.tenantId === policy.terms.tenantId);
+      if ((!managed && !acceptsTerms(policy.terms, acceptance)) || typeof order.id !== "string" || !order.id || order.id.length > 64) {
         return res.status(409).json({ error: "Подтвердите действующую версию условий продажи" });
       }
-      body = { ...order, sale_terms_acceptance: { version: policy.terms.version } };
+      // Core can validate the original acceptance when this request replays an existing order.
+      body = { ...order, sale_terms_acceptance: { version } };
       if (!store.hostname) headers["x-tenant-id"] = store.tenantId;
       if (req.headers.authorization) headers.authorization = req.headers.authorization;
     }

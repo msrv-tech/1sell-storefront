@@ -90,7 +90,11 @@ export const getServerSideProps: GetServerSideProps<CheckoutProps> = async ({ re
 export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
   const [acceptedTerms, setAcceptedTerms] = useState<string>();
   const [manualAddress, setManualAddress] = useState(false);
+  const [deliveryChoice, setDeliveryChoice] = useState<'delivery' | 'pickup'>();
   const terms = saleTerms?.terms;
+  const options = saas ? terms?.shipping : undefined;
+  const fulfillmentMethod = options && (deliveryChoice ?? (options.delivery ? 'delivery' : 'pickup'));
+  const needsAddress = fulfillmentMethod !== 'pickup';
   const termsKey = terms ? JSON.stringify([terms.tenantId, terms.version]) : undefined;
   const accepted = termsKey !== undefined && acceptedTerms === termsKey;
   const termsReady = !saleTerms?.required || accepted;
@@ -305,14 +309,11 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
     setSubmitted(true);
     const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
     const nameValid = name.trim().length >= 2;
-    let addressValid = false;
-    if (loggedIn) {
-      addressValid = !!selectedAddressId;
-    } else {
-      addressValid = useAutocomplete
+    const addressValid = !needsAddress || (loggedIn ? !!selectedAddressId : (
+      useAutocomplete
         ? !!(line1.trim() && selectedAddressSuggestion)
-        : !!(line1.trim() && city.trim() && zip.trim() && country.trim());
-    }
+        : !!(line1.trim() && city.trim() && zip.trim() && country.trim())
+    ));
 
     if (!nameValid) {
       setError("Укажите имя");
@@ -379,7 +380,8 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
         items: itemsNormalized,
       };
       
-      if (shipping) {
+      if (fulfillmentMethod) orderPayload.fulfillment_method = fulfillmentMethod;
+      if (needsAddress && shipping) {
         orderPayload.shipping = shipping;
       }
       if (terms && accepted) {
@@ -387,7 +389,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
       }
       if (!loggedIn && (saas || (terms && accepted))) orderPayload.guest_email = email;
       const savedId = Number(selectedAddressId);
-      if (loggedIn && selectedAddressId && /^\d+$/.test(selectedAddressId) &&
+      if (needsAddress && loggedIn && selectedAddressId && /^\d+$/.test(selectedAddressId) &&
           Number.isSafeInteger(savedId) && savedId > 0) {
         orderPayload.shipping_address_id = savedId;
         delete orderPayload.shipping;
@@ -664,6 +666,19 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
           </ul>
         </div>
       )}
+      {options && <fieldset style={{ marginBottom: 12 }}>
+        <legend>Способ получения</legend>
+        {options.delivery && <div>
+          <label><input type="radio" name="fulfillment" checked={fulfillmentMethod === 'delivery'}
+            onChange={() => setDeliveryChoice('delivery')} /> Доставка по адресу · {formatSaleAmount(options.delivery.fee)}</label>
+          {options.delivery.description && <p>{options.delivery.description}</p>}
+        </div>}
+        {options.pickup && <div>
+          <label><input type="radio" name="fulfillment" checked={fulfillmentMethod === 'pickup'}
+            onChange={() => setDeliveryChoice('pickup')} /> Самовывоз</label>
+          {fulfillmentMethod === 'pickup' && <p>{options.pickup}</p>}
+        </div>}
+      </fieldset>}
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
         <div>
           <label htmlFor="checkout-name" style={{ display: 'block', fontWeight: 600 }}>Имя</label>
@@ -689,7 +704,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
           <input value={phone} onChange={(e) => setPhone(e.target.value)} style={{ width: '100%', padding: 8 }} />
         </div>
         <div />
-        <div style={{ gridColumn: '1 / span 2', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {needsAddress && <div style={{ gridColumn: '1 / span 2', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <label style={{ display: 'block', fontWeight: 600 }}>Адрес</label>
           {loggedIn ? (
             <>
@@ -866,9 +881,11 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
               )}
             </>
           )}
-        </div>
+        </div>}
       </section>
       <form onSubmit={submit}>
+        {fulfillmentMethod === 'delivery' && options?.delivery && cart.total != null && Number(options.delivery.fee) > 0 &&
+          <p>Итого с доставкой {formatSaleAmount(cart.total + Number(options.delivery.fee))}</p>}
         {terms && <>
           <SellerTerms terms={terms} />
           <SaleTermsConsent accepted={accepted} onChange={value => setAcceptedTerms(value ? termsKey : undefined)} />
@@ -891,7 +908,7 @@ export default function CheckoutPage({ saleTerms, saas }: CheckoutProps) {
               Оплата через провайдера
             </button>
           </>}
-          <button type="submit" disabled={loading || !canAct || !termsReady || (loggedIn && (showNewAddressForm || addressesLoading))} style={{ padding: "8px 12px" }}>
+          <button type="submit" disabled={loading || !canAct || !termsReady || (needsAddress && loggedIn && (showNewAddressForm || addressesLoading))} style={{ padding: "8px 12px" }}>
             {loading ? "Отправка..." : "Создать заказ"}
           </button>
         </div>

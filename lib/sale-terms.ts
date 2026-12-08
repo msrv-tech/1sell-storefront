@@ -10,6 +10,10 @@ export type SaleTerms = {
   version: string
   seller: { name: string; inn: string; registrationNumber: string; address: string; email: string }
   documents: Record<keyof typeof documentLabels, string>
+  shipping?: {
+    delivery: { fee: string; description: string | null } | null
+    pickup: string | null
+  }
 }
 
 export type SaleTermsState = { terms: SaleTerms | null; required: boolean }

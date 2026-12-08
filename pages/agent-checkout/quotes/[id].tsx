@@ -196,6 +196,7 @@ function BuyerQuote({ id, token, login, saleTerms }: { id: string; token: string
         <dt>Товары</dt><dd>{amount(quote.subtotal)}</dd>
         <dt>Скидка</dt><dd>{amount(quote.discount)}</dd>
         <dt>Доставка</dt><dd>{amount(quote.delivery)}</dd>
+        {terms?.shipping?.pickup && <><dt>Адрес самовывоза</dt><dd>{terms.shipping.pickup}</dd></>}
         <dt>Сборы</dt><dd>{amount(quote.fees)}</dd>
         <dt>Итого</dt><dd>{amount(quote.total)}</dd>
       </dl>

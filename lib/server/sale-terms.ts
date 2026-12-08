@@ -11,11 +11,11 @@ const documentUrl = z.string().url().refine(value => {
   const url = new URL(value)
   return url.protocol === 'https:' && !url.username && !url.password
 })
+const documents = z.object({ offer: documentUrl, payment: documentUrl, delivery: documentUrl, returns: documentUrl })
+const sellerDetails = z.object({ name: text, inn: text, registrationNumber: text, address: text, email: z.string().email() })
 const settings = z.object({
-  approvedBySeller: z.literal(true),
-  version: text.max(100),
-  seller: z.object({ name: text, inn: text, registrationNumber: text, address: text, email: z.string().email() }),
-  documents: z.object({ offer: documentUrl, payment: documentUrl, delivery: documentUrl, returns: documentUrl }),
+  approvedBySeller: z.literal(true), version: text.max(100),
+  seller: sellerDetails, documents,
 })
 
 function approvedTerms(tenantId: string) {
@@ -39,6 +39,13 @@ const coreTerms = z.object({
   tenant_id: z.string(),
   version: z.string().nullable(),
   document_url: z.string().nullable(),
+  sale_settings: z.object({
+    seller: sellerDetails.extend({ email: text }), documents,
+    shipping: z.object({
+      delivery: z.object({ fee: z.string().regex(/^\d{1,8}\.\d{2}$/), description: text.nullable() }).nullable(),
+      pickup: text.nullable(),
+    }).refine(options => Boolean(options.delivery || options.pickup)),
+  }).nullish(),
 })
 
 export async function storeSaleTerms(store: StoreApi | null): Promise<SaleTermsState> {
@@ -56,6 +63,10 @@ export async function storeSaleTerms(store: StoreApi | null): Promise<SaleTermsS
     if (!response.ok) return unavailable
     const current = coreTerms.parse(await response.json())
     if (current.tenant_id !== tenantId) return unavailable
+    if (current.sale_settings) {
+      if (!current.version || current.document_url !== current.sale_settings.documents.offer) return unavailable
+      return { required: true, terms: { tenantId, version: current.version, ...current.sale_settings } }
+    }
     if (current.version === null && current.document_url === null && !approved) return inactive
     if (!approved || current.version !== approved.version ||
         current.document_url !== approved.documents.offer) return unavailable
