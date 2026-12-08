@@ -1,8 +1,8 @@
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import useSWR from "swr";
-import { getProduct, getProductOffers, Product, Offer } from "../../lib/api";
+import { canOrderOffer, getProduct, getProductOffers, Product, Offer } from "../../lib/api";
 import SpecsTable from "../../components/SpecsTable";
 import OfferSelector from "../../components/OfferSelector";
 import SafeHtmlRenderer from "../../components/SafeHtmlRenderer";
@@ -15,7 +15,7 @@ import { useCart } from "../../lib/cart_context";
 export default function ProductPage() {
   const router = useRouter();
   const { id } = router.query;
-  const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
+  const [selectedOfferId, setSelectedOfferId] = useState<string>();
   const { add: addToCart, isLoading: cartLoading } = useCart();
 
   // Загружаем данные товара
@@ -30,19 +30,13 @@ export default function ProductPage() {
     () => getProductOffers(id as string)
   );
 
-  // Устанавливаем первый офер как выбранный по умолчанию
-  useEffect(() => {
-    if (offers && offers.length > 0 && !selectedOffer) {
-      setSelectedOffer(offers[0]);
-    }
-  }, [offers, selectedOffer]);
-
-  const handleOfferChange = (offer: Offer) => {
-    setSelectedOffer(offer);
-  };
+  const selectedOffer = offers?.find(offer => selectedOfferId !== undefined && offer.id === selectedOfferId)
+    ?? offers?.find(offer => canOrderOffer(offer)) ?? offers?.[0];
+  const canAdd = selectedOffer !== undefined && canOrderOffer(selectedOffer);
+  const purchaseDisabled = cartLoading || !canAdd;
 
   const handleAddToCart = async () => {
-    if (!selectedOffer || !product || !selectedOffer.id) return;
+    if (!canAdd || !selectedOffer?.id || !product) return;
     
     try {
       await addToCart({
@@ -229,7 +223,7 @@ export default function ProductPage() {
             <OfferSelector
               offers={offers}
               selectedOfferId={selectedOffer?.id}
-              onOfferChange={handleOfferChange}
+              onOfferChange={offer => setSelectedOfferId(offer.id)}
               style={{ marginBottom: 24 }}
             />
 
@@ -252,31 +246,31 @@ export default function ProductPage() {
                 </div>
                 <button 
                   onClick={handleAddToCart}
-                  disabled={cartLoading}
+                  disabled={purchaseDisabled}
                   style={{
                     width: '100%',
                     padding: '16px 24px',
-                    backgroundColor: cartLoading ? '#9ca3af' : '#2563eb',
+                    backgroundColor: purchaseDisabled ? '#9ca3af' : '#2563eb',
                     color: 'white',
                     border: 'none',
                     borderRadius: 8,
                     fontSize: 16,
                     fontWeight: 600,
-                    cursor: cartLoading ? 'not-allowed' : 'pointer',
+                    cursor: purchaseDisabled ? 'not-allowed' : 'pointer',
                     transition: 'background-color 0.2s'
                   }}
                   onMouseEnter={(e) => {
-                    if (!cartLoading) {
+                    if (!purchaseDisabled) {
                       (e.target as HTMLElement).style.backgroundColor = '#1d4ed8';
                     }
                   }}
                   onMouseLeave={(e) => {
-                    if (!cartLoading) {
+                    if (!purchaseDisabled) {
                       (e.target as HTMLElement).style.backgroundColor = '#2563eb';
                     }
                   }}
                 >
-                  {cartLoading ? 'Добавление...' : 'В корзину'}
+                  {!canAdd ? 'Нет в наличии' : cartLoading ? 'Добавление...' : 'В корзину'}
                 </button>
               </div>
             )}

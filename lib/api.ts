@@ -53,6 +53,8 @@ export const offerSchema = z
         id: z.string().optional(),
         product_id: z.string().optional(),
         sku: z.string().optional(),
+        in_stock: z.boolean().optional(),
+        available_quantity: z.number().nonnegative().optional(),
         updated_at: z.string().optional().nullable(),
         // Новое поле price из контракта 0.1.8 (заменяет старые price/currency)
         price: z.object({
@@ -79,6 +81,10 @@ export const offerSchema = z
       .passthrough();
 
 export type Offer = z.infer<typeof offerSchema>;
+
+export function canOrderOffer(offer: Pick<Offer, 'in_stock' | 'available_quantity'>, quantity = 1): boolean {
+  return offer.in_stock !== false && (offer.available_quantity === undefined || offer.available_quantity >= quantity);
+}
 
 // Схемы для отзывов согласно контракту 0.1.28
 export const reviewSchema = z.object({
@@ -386,14 +392,6 @@ export async function getProduct(productId: string): Promise<Product> {
 }
 
 export async function getProductOffers(productId: string): Promise<Offer[]> {
-  const key = cacheKey("/catalog/offers", { product_id: productId });
-  const cached = key ? pdpCache.get(key) : undefined;
-  
-  // Проверяем кэш
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    return cached.data;
-  }
-  
   const fetchOffers = async () => {
     // Используем product_id фильтр для получения оферов конкретного товара
     const data = await getJson<unknown>("/catalog/offers", { product_id: productId });
@@ -411,24 +409,7 @@ export async function getProductOffers(productId: string): Promise<Offer[]> {
     return parsed.data;
   };
   
-  try {
-    const offers = await withRetry(fetchOffers, { maxRetries: 3 });
-    
-    // Кэшируем результат
-    if (key) pdpCache.set(key, {
-      data: offers,
-      timestamp: Date.now()
-    });
-    
-    return offers;
-  } catch (error) {
-    // Если есть кэшированная версия, используем её даже если она устарела
-    if (cached) {
-      console.warn('Using stale cached offers due to fetch error:', error);
-      return cached.data;
-    }
-    throw error;
-  }
+  return withRetry(fetchOffers, { maxRetries: 3 });
 }
 
 export async function getProductReviews(productId: string, cursor?: string): Promise<ReviewsResponse> {

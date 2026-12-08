@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useCallback, u
 import { Cart, readCart, writeCart, addToCart, removeFromCart, setQty, recalc } from "./cart";
 import { cartClient, ServerCart, ServerCartItem } from "./cart_client";
 import { useToast } from "./toast";
+import { canOrderOffer } from "./api";
 
 type CartContextValue = {
   cart: Cart;
@@ -81,10 +82,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             if (res.ok) {
               const offers = await res.json();
               if (Array.isArray(offers) && offers.length > 0) {
-                offerId = offers[0].id || offers[0].sku || productId;
-                if (price === undefined && offers[0].price?.amount != null) {
-                  price = offers[0].price.amount;
+                const available = offers.find(offer => canOrderOffer(offer, qty));
+                if (!available) {
+                  show({ type: 'error', text: 'Товар в нужном количестве сейчас недоступен' });
+                  return;
                 }
+                offerId = available.id || available.sku || productId;
+                price = available.price?.amount ?? price;
               }
             }
           } catch (e) {
