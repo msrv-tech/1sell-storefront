@@ -40,7 +40,7 @@ export default function ProductPage() {
     
     try {
       await addToCart({
-        productId: selectedOffer.id,
+        offerId: selectedOffer.id,
         title: product.title,
         qty: 1,
         price: selectedOffer.price?.amount

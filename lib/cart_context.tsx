@@ -4,9 +4,11 @@ import { cartClient, ServerCart, ServerCartItem } from "./cart_client";
 import { useToast } from "./toast";
 import { canOrderOffer } from "./api";
 
+type CartAddition = { title: string; qty?: number; price?: number } & ({ productId: string } | { offerId: string });
+
 type CartContextValue = {
   cart: Cart;
-  add: (p: { productId: string; title: string; qty?: number; price?: number }) => Promise<void>;
+  add: (item: CartAddition) => Promise<void>;
   remove: (productId: string) => Promise<void>;
   update: (productId: string, qty: number) => Promise<void>;
   clear: () => Promise<void>;
@@ -64,11 +66,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<CartContextValue>(() => ({
     cart,
     isLoading,
-    add: async ({ productId, title, qty = 1, price }) => {
+    add: async (item) => {
       setIsLoading(true);
 
-      // будем держать offerId и снапшот для отката
-      let offerId = productId;
+      const { title, qty = 1 } = item;
+      const productId = 'offerId' in item ? undefined : item.productId;
+      let offerId = 'offerId' in item ? item.offerId : item.productId;
+      let { price } = item;
       let prevCart: Cart | null = null;
       let prevQty = 0;
 
@@ -76,7 +80,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         // 0) Не генерируем cart_id на фронте — Core создаёт корзину сам
 
         // 1) Сначала разрешаем offerId и price (до оптимистичного апдейта)
-        if (typeof window !== 'undefined') {
+        if (productId !== undefined && typeof window !== 'undefined') {
           try {
             const res = await fetch(`/api/catalog/offers?product_id=${encodeURIComponent(productId)}`);
             if (res.ok) {

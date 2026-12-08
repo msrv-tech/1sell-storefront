@@ -1,5 +1,5 @@
 import React from 'react';
-import { Offer } from '../lib/api';
+import { canOrderOffer, type Offer } from '../lib/api';
 
 interface OfferSelectorProps {
   offers: Offer[];
@@ -57,11 +57,14 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
       
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {Object.entries(groupedOffers).map(([key, offerGroup]) => {
-          const firstOffer = offerGroup[0];
-          const isSelected = offerGroup.some(offer => offer.id === selectedOfferId);
+          const selected = offerGroup.find(offer => selectedOfferId !== undefined && offer.id === selectedOfferId);
+          const isSelected = selected !== undefined;
+          const offer = selected && canOrderOffer(selected)
+            ? selected
+            : (offerGroup.find(candidate => canOrderOffer(candidate)) ?? selected ?? offerGroup[0]);
           
           // Группируем атрибуты для лучшего отображения
-          const attributes = Object.entries(firstOffer.attributes || {});
+          const attributes = Object.entries(offer.attributes || {});
           const sizeAttr = attributes.find(([key]) => key.toLowerCase().includes('size'));
           const colorAttr = attributes.find(([key]) => key.toLowerCase().includes('color') || key.toLowerCase().includes('цвет'));
           const otherAttrs = attributes.filter(([key]) => 
@@ -73,7 +76,8 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
           return (
             <button
               key={key}
-              onClick={() => onOfferChange(firstOffer)}
+              onClick={() => onOfferChange(offer)}
+              aria-pressed={isSelected}
               style={{
                 padding: 16,
                 border: isSelected ? '2px solid #2563eb' : '1px solid #e5e7eb',
@@ -228,7 +232,7 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
                 </div>
                 
                 {/* Цена */}
-                {firstOffer.price && (
+                {offer.price && (
                   <div style={{ 
                     fontSize: 18, 
                     fontWeight: 700, 
@@ -236,7 +240,7 @@ const OfferSelector: React.FC<OfferSelectorProps> = ({
                     textAlign: 'right',
                     minWidth: '80px'
                   }}>
-                    {firstOffer.price.amount.toLocaleString()} {firstOffer.price.currency}
+                    {offer.price.amount.toLocaleString()} {offer.price.currency}
                   </div>
                 )}
               </div>
